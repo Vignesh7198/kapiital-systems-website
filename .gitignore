@@ -1,0 +1,10 @@
+node_modules
+dist
+.DS_Store
+*.local
+.vite
+.cursor
+
+# The hero reads /frames from public/frames. The project Frames folder
+# is the same directory via a local junction, so it is not committed twice.
+/Frames
