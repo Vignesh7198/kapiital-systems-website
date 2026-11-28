@@ -6,13 +6,23 @@ import { gsap, ScrollTrigger, useGSAP } from "../gsap";
 // Scroll-scrubbed hero. The MP4 replaces the 101-frame PNG sequence.
 // Pin length and callout timing match the previous sequence.
 const HERO_SCROLL_VIEWPORTS = 3.4;
-const SCRUB_SMOOTHING = 0.45;
+const SCRUB_SMOOTHING = 0.2;
+const VIDEO_FPS = 24;
+const FRAME_DURATION = 1 / VIDEO_FPS;
 const MAX_CANVAS_DPR = 1.25;
+const EDGE_SAMPLE_DEPTH = 4;
 
 function heroSrc() {
   const base = import.meta.env.BASE_URL || "/";
   const prefix = base.endsWith("/") ? base : `${base}/`;
-  return `${prefix}hero/hero.mp4`;
+  return `${prefix}hero/hero-smooth.mp4`;
+}
+
+function quantizeFrame(time, duration) {
+  const last = Math.max(0, duration - FRAME_DURATION);
+  const clamped = Math.min(last, Math.max(0, time));
+  const index = Math.round(clamped / FRAME_DURATION);
+  return Math.min(last, index * FRAME_DURATION);
 }
 
 const CALLOUTS = [
@@ -180,55 +190,119 @@ function inpaintRect(ctx, x0, y0, x1, y1) {
   ctx.putImageData(image, sx, sy);
 }
 
-function readColor(ctx, x, y) {
-  const pixel = ctx.getImageData(x, y, 1, 1).data;
-  return `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
+function luminance(r, g, b) {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function copyRow(dest, source, y) {
-  const width = source.width;
-  if (dest.width !== width || dest.height !== 2) {
-    dest.width = width;
-    dest.height = 2;
+function averageColor(pixels) {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const pixel of pixels) {
+    r += pixel.r;
+    g += pixel.g;
+    b += pixel.b;
   }
-  dest.getContext("2d").drawImage(source, 0, y, width, 1, 0, 0, width, 2);
+  const count = pixels.length || 1;
+  return { r: r / count, g: g / count, b: b / count };
 }
 
-function copyColumn(dest, source, x) {
-  const height = source.height;
-  if (dest.width !== 2 || dest.height !== height) {
-    dest.width = 2;
-    dest.height = height;
+function cssColor(color) {
+  return `rgb(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)})`;
+}
+
+// Drop the neon rim, then average what is left. A thin cyan edge is much
+// brighter than the field around it; a flat edge is kept as-is.
+function withoutBrightRim(pixels) {
+  if (pixels.length < 2) return pixels;
+  let minL = Infinity;
+  let maxL = 0;
+  for (const pixel of pixels) {
+    if (pixel.l < minL) minL = pixel.l;
+    if (pixel.l > maxL) maxL = pixel.l;
   }
-  dest.getContext("2d").drawImage(source, x, 0, 1, height, 0, 0, 2, height);
+  if (maxL - minL < 28) return pixels;
+  const cutoff = maxL - Math.max(16, (maxL - minL) * 0.2);
+  const kept = pixels.filter((pixel) => pixel.l <= cutoff);
+  if (kept.length >= pixels.length * 0.4) return kept;
+  const ranked = pixels.slice().sort((a, b) => a.l - b.l);
+  return ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.7)));
 }
 
-function paintFeather(display, scratch, scratchCtx, strip, x, y, bandWidth, bandHeight, axis, opaqueAtStart) {
-  const width = Math.round(bandWidth);
-  const height = Math.round(bandHeight);
-  if (width < 1 || height < 1) return;
-  if (scratch.width !== width || scratch.height !== height) {
-    scratch.width = width;
-    scratch.height = height;
-  } else {
-    scratchCtx.clearRect(0, 0, width, height);
+function pixelsAlongEdge(image, outerAtStart, horizontal) {
+  const { data, width, height } = image;
+  const kept = [];
+  const length = horizontal ? width : height;
+  const depth = horizontal ? height : width;
+  for (let i = 0; i < length; i += 1) {
+    let brightest = 0;
+    const stack = [];
+    for (let d = 0; d < depth; d += 1) {
+      const inward = outerAtStart ? d : depth - 1 - d;
+      const index = horizontal ? (inward * width + i) * 4 : (i * width + inward) * 4;
+      const pixel = {
+        r: data[index],
+        g: data[index + 1],
+        b: data[index + 2],
+      };
+      pixel.l = luminance(pixel.r, pixel.g, pixel.b);
+      if (stack.length === 0 || pixel.l > stack[brightest].l) brightest = stack.length;
+      stack.push(pixel);
+    }
+    for (let s = 0; s < stack.length; s += 1) {
+      if (s !== brightest) kept.push(stack[s]);
+    }
   }
-  scratchCtx.globalCompositeOperation = "source-over";
-  scratchCtx.imageSmoothingEnabled = false;
-  scratchCtx.drawImage(strip, 0, 0, width, height);
-  scratchCtx.globalCompositeOperation = "destination-in";
-  const gradient = axis === "x" ? scratchCtx.createLinearGradient(0, 0, width, 0) : scratchCtx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, opaqueAtStart ? "rgba(0,0,0,1)" : "rgba(0,0,0,0)");
-  gradient.addColorStop(1, opaqueAtStart ? "rgba(0,0,0,0)" : "rgba(0,0,0,1)");
-  scratchCtx.fillStyle = gradient;
-  scratchCtx.fillRect(0, 0, width, height);
-  scratchCtx.globalCompositeOperation = "source-over";
-  display.drawImage(scratch, x, y);
+  return kept;
 }
 
-// Extend the outermost pixel of each edge. Corners are that corner color,
-// not a stretched block of frame pixels, then the seam feathers a few pixels.
-function paintExtendedFrame(display, buffers, frameCtx, plateCtx, rect) {
+function sampleMarginColor(ctx) {
+  const { width, height } = ctx.canvas;
+  const depth = Math.min(EDGE_SAMPLE_DEPTH, Math.max(2, Math.floor(Math.min(width, height) / 8)));
+  const sideHeight = Math.max(1, height - depth * 2);
+  const edges = [
+    pixelsAlongEdge(ctx.getImageData(0, 0, width, depth), true, true),
+    pixelsAlongEdge(ctx.getImageData(0, height - depth, width, depth), false, true),
+    pixelsAlongEdge(ctx.getImageData(0, depth, depth, sideHeight), true, false),
+    pixelsAlongEdge(ctx.getImageData(width - depth, depth, depth, sideHeight), false, false),
+  ];
+  return averageColor(edges.map((pixels) => averageColor(withoutBrightRim(pixels))));
+}
+
+// Soften only the outer few pixels so the sharp frame melts into the fill.
+// Corners use the smaller of the two edge fades, which stays continuous.
+function fadeSeam(ctx, width, height, feather) {
+  const depth = Math.min(feather, Math.floor(width / 2), Math.floor(height / 2));
+  if (depth < 1) return;
+  const bands = [
+    { x: 0, y: 0, w: width, h: depth, side: "top" },
+    { x: 0, y: height - depth, w: width, h: depth, side: "bottom" },
+    { x: 0, y: 0, w: depth, h: height, side: "left" },
+    { x: width - depth, y: 0, w: depth, h: height, side: "right" },
+  ];
+  bands.forEach((band) => {
+    if (band.w < 1 || band.h < 1) return;
+    const image = ctx.getImageData(band.x, band.y, band.w, band.h);
+    const data = image.data;
+    for (let y = 0; y < band.h; y += 1) {
+      for (let x = 0; x < band.w; x += 1) {
+        let dist = y;
+        if (band.side === "bottom") dist = band.h - 1 - y;
+        else if (band.side === "left") dist = x;
+        else if (band.side === "right") dist = band.w - 1 - x;
+        const t = Math.min(1, (dist + 0.5) / depth);
+        const fade = t * t * (3 - 2 * t);
+        const index = (y * band.w + x) * 4;
+        data[index + 3] = Math.round(Math.min(data[index + 3], fade * 255));
+      }
+    }
+    ctx.putImageData(image, band.x, band.y);
+  });
+}
+
+// One flat field behind the contained frame. No corner plates and no
+// stretched edge strips, so a bright rim pixel cannot step into a box.
+function paintSmoothField(display, buffers, frameCtx, plateCtx, rect) {
   const { width, height } = rect;
   const x0 = Math.round(rect.dx);
   const y0 = Math.round(rect.dy);
@@ -236,58 +310,33 @@ function paintExtendedFrame(display, buffers, frameCtx, plateCtx, rect) {
   const y1 = Math.round(rect.dy + rect.drawHeight);
   const drawWidth = Math.max(1, x1 - x0);
   const drawHeight = Math.max(1, y1 - y0);
-  const source = buffers.frame;
-  const feather = Math.max(2, Math.min(rect.feather, Math.floor(drawWidth / 6), Math.floor(drawHeight / 6)));
-  const topLeft = readColor(frameCtx, 0, 0);
-  const topRight = readColor(frameCtx, source.width - 1, 0);
-  const bottomLeft = readColor(frameCtx, 0, source.height - 1);
-  const bottomRight = readColor(frameCtx, source.width - 1, source.height - 1);
+  const feather = Math.max(2, Math.min(rect.feather, Math.floor(drawWidth / 8), Math.floor(drawHeight / 8)));
+  const fill = sampleMarginColor(frameCtx);
+  const color = cssColor(fill);
 
   display.globalCompositeOperation = "source-over";
-  display.fillStyle = topLeft;
+  display.globalAlpha = 1;
+  display.fillStyle = color;
   display.fillRect(0, 0, width, height);
-  if (x0 > 0 && y0 > 0) {
-    display.fillStyle = topLeft;
-    display.fillRect(0, 0, x0, y0);
-  }
-  if (width > x1 && y0 > 0) {
-    display.fillStyle = topRight;
-    display.fillRect(x1, 0, width - x1, y0);
-  }
-  if (x0 > 0 && height > y1) {
-    display.fillStyle = bottomLeft;
-    display.fillRect(0, y1, x0, height - y1);
-  }
-  if (width > x1 && height > y1) {
-    display.fillStyle = bottomRight;
-    display.fillRect(x1, y1, width - x1, height - y1);
-  }
 
-  copyRow(buffers.top, source, 0);
-  copyRow(buffers.bottom, source, source.height - 1);
-  copyColumn(buffers.left, source, 0);
-  copyColumn(buffers.right, source, source.width - 1);
-
-  display.imageSmoothingEnabled = false;
-  const spanX = Math.max(0, x0 - 1);
-  const spanW = Math.min(width, x1 + 1) - spanX;
-  if (y0 > 0) display.drawImage(buffers.top, spanX, 0, spanW, y0);
-  if (height > y1) display.drawImage(buffers.bottom, spanX, y1, spanW, height - y1);
-  if (x0 > 0) display.drawImage(buffers.left, 0, y0, x0, drawHeight);
-  if (width > x1) display.drawImage(buffers.right, x1, y0, width - x1, drawHeight);
+  const scratch = buffers.plate;
+  if (scratch.width !== drawWidth || scratch.height !== drawHeight) {
+    scratch.width = drawWidth;
+    scratch.height = drawHeight;
+  }
+  plateCtx.setTransform(1, 0, 0, 1, 0, 0);
+  plateCtx.globalCompositeOperation = "source-over";
+  plateCtx.globalAlpha = 1;
+  plateCtx.imageSmoothingEnabled = true;
+  plateCtx.imageSmoothingQuality = "high";
+  plateCtx.clearRect(0, 0, drawWidth, drawHeight);
+  plateCtx.drawImage(buffers.frame, 0, 0, drawWidth, drawHeight);
+  fadeSeam(plateCtx, drawWidth, drawHeight, feather);
 
   display.imageSmoothingEnabled = true;
   display.imageSmoothingQuality = "high";
-  display.drawImage(source, x0, y0, drawWidth, drawHeight);
-
-  const scratch = buffers.plate;
-  paintFeather(display, scratch, plateCtx, buffers.top, x0, y0, drawWidth, feather, "y", true);
-  paintFeather(display, scratch, plateCtx, buffers.bottom, x0, y1 - feather, drawWidth, feather, "y", false);
-  if (drawHeight > feather * 2) {
-    paintFeather(display, scratch, plateCtx, buffers.left, x0, y0 + feather, feather, drawHeight - feather * 2, "x", true);
-    paintFeather(display, scratch, plateCtx, buffers.right, x1 - feather, y0 + feather, feather, drawHeight - feather * 2, "x", false);
-  }
-  return topLeft;
+  display.drawImage(scratch, x0, y0);
+  return color;
 }
 
 export default function FrameSequence({ onBookDemo }) {
@@ -329,13 +378,9 @@ export default function FrameSequence({ onBookDemo }) {
     const paintBuffers = {
       frame: document.createElement("canvas"),
       plate: document.createElement("canvas"),
-      top: document.createElement("canvas"),
-      bottom: document.createElement("canvas"),
-      left: document.createElement("canvas"),
-      right: document.createElement("canvas"),
     };
     const frameCtx = paintBuffers.frame.getContext("2d", { alpha: false, willReadFrequently: true });
-    const plateCtx = paintBuffers.plate.getContext("2d", { alpha: true });
+    const plateCtx = paintBuffers.plate.getContext("2d", { alpha: true, willReadFrequently: true });
 
     const layout = () => {
       if (!video.videoWidth || !video.videoHeight || !context || !frameCtx || !plateCtx) return;
@@ -362,14 +407,14 @@ export default function FrameSequence({ onBookDemo }) {
         }
         frameCtx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
         inpaintSparkles(frameCtx);
-        const edgeColor = paintExtendedFrame(context, paintBuffers, frameCtx, plateCtx, {
+        const edgeColor = paintSmoothField(context, paintBuffers, frameCtx, plateCtx, {
           width,
           height,
           dx: frame.dx * dpr,
           dy: frame.dy * dpr,
           drawWidth: frame.drawWidth * dpr,
           drawHeight: frame.drawHeight * dpr,
-          feather: Math.max(4, Math.round(8 * dpr)),
+          feather: Math.max(2, Math.round(4 * dpr)),
         });
         section.style.backgroundColor = edgeColor;
         video.style.opacity = "0";
@@ -384,8 +429,10 @@ export default function FrameSequence({ onBookDemo }) {
       if (cancelled || seekingRef.current) return;
       const duration = video.duration;
       if (!Number.isFinite(duration) || duration <= 0) return;
-      const target = Math.min(Math.max(duration - 0.001, 0), targetTimeRef.current);
-      if (Math.abs(video.currentTime - target) < 1 / 30) return;
+      const target = quantizeFrame(targetTimeRef.current, duration);
+      const currentFrame = Math.round(video.currentTime / FRAME_DURATION);
+      const targetFrame = Math.round(target / FRAME_DURATION);
+      if (currentFrame === targetFrame) return;
       seekingRef.current = true;
       try {
         video.currentTime = target;
