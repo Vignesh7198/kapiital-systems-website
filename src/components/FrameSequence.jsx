@@ -10,7 +10,12 @@ const SCRUB_SMOOTHING = 0.2;
 const VIDEO_FPS = 24;
 const FRAME_DURATION = 1 / VIDEO_FPS;
 const MAX_CANVAS_DPR = 1.25;
-const EDGE_SAMPLE_DEPTH = 4;
+// Page midnight. The contained frame feathers into this, not a sampled edge color.
+const PAGE_R = 0x07;
+const PAGE_G = 0x0d;
+const PAGE_B = 0x19;
+const PAGE_BACKGROUND = "#070D19";
+const FRAME_FEATHER_PX = 80;
 
 function heroSrc() {
   const base = import.meta.env.BASE_URL || "/";
@@ -190,119 +195,45 @@ function inpaintRect(ctx, x0, y0, x1, y1) {
   ctx.putImageData(image, sx, sy);
 }
 
-function luminance(r, g, b) {
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function averageColor(pixels) {
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  for (const pixel of pixels) {
-    r += pixel.r;
-    g += pixel.g;
-    b += pixel.b;
-  }
-  const count = pixels.length || 1;
-  return { r: r / count, g: g / count, b: b / count };
-}
-
-function cssColor(color) {
-  return `rgb(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)})`;
-}
-
-// Drop the neon rim, then average what is left. A thin cyan edge is much
-// brighter than the field around it; a flat edge is kept as-is.
-function withoutBrightRim(pixels) {
-  if (pixels.length < 2) return pixels;
-  let minL = Infinity;
-  let maxL = 0;
-  for (const pixel of pixels) {
-    if (pixel.l < minL) minL = pixel.l;
-    if (pixel.l > maxL) maxL = pixel.l;
-  }
-  if (maxL - minL < 28) return pixels;
-  const cutoff = maxL - Math.max(16, (maxL - minL) * 0.2);
-  const kept = pixels.filter((pixel) => pixel.l <= cutoff);
-  if (kept.length >= pixels.length * 0.4) return kept;
-  const ranked = pixels.slice().sort((a, b) => a.l - b.l);
-  return ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.7)));
-}
-
-function pixelsAlongEdge(image, outerAtStart, horizontal) {
-  const { data, width, height } = image;
-  const kept = [];
-  const length = horizontal ? width : height;
-  const depth = horizontal ? height : width;
-  for (let i = 0; i < length; i += 1) {
-    let brightest = 0;
-    const stack = [];
-    for (let d = 0; d < depth; d += 1) {
-      const inward = outerAtStart ? d : depth - 1 - d;
-      const index = horizontal ? (inward * width + i) * 4 : (i * width + inward) * 4;
-      const pixel = {
-        r: data[index],
-        g: data[index + 1],
-        b: data[index + 2],
-      };
-      pixel.l = luminance(pixel.r, pixel.g, pixel.b);
-      if (stack.length === 0 || pixel.l > stack[brightest].l) brightest = stack.length;
-      stack.push(pixel);
-    }
-    for (let s = 0; s < stack.length; s += 1) {
-      if (s !== brightest) kept.push(stack[s]);
-    }
-  }
-  return kept;
-}
-
-function sampleMarginColor(ctx) {
-  const { width, height } = ctx.canvas;
-  const depth = Math.min(EDGE_SAMPLE_DEPTH, Math.max(2, Math.floor(Math.min(width, height) / 8)));
-  const sideHeight = Math.max(1, height - depth * 2);
-  const edges = [
-    pixelsAlongEdge(ctx.getImageData(0, 0, width, depth), true, true),
-    pixelsAlongEdge(ctx.getImageData(0, height - depth, width, depth), false, true),
-    pixelsAlongEdge(ctx.getImageData(0, depth, depth, sideHeight), true, false),
-    pixelsAlongEdge(ctx.getImageData(width - depth, depth, depth, sideHeight), false, false),
-  ];
-  return averageColor(edges.map((pixels) => averageColor(withoutBrightRim(pixels))));
-}
-
-// Soften only the outer few pixels so the sharp frame melts into the fill.
-// Corners use the smaller of the two edge fades, which stays continuous.
-function fadeSeam(ctx, width, height, feather) {
-  const depth = Math.min(feather, Math.floor(width / 2), Math.floor(height / 2));
+// Melt the outer band of the contained frame into the page on every side.
+// Corners multiply the two edge fades so the cyan rim cannot turn a corner
+// into a step. The blend is baked in RGB, so it does not depend on a second fill.
+function fadeFrameEdge(ctx, width, height, feather) {
+  const depth = Math.min(Math.round(feather), Math.floor((width - 1) / 2), Math.floor((height - 1) / 2));
   if (depth < 1) return;
-  const bands = [
-    { x: 0, y: 0, w: width, h: depth, side: "top" },
-    { x: 0, y: height - depth, w: width, h: depth, side: "bottom" },
-    { x: 0, y: 0, w: depth, h: height, side: "left" },
-    { x: width - depth, y: 0, w: depth, h: height, side: "right" },
-  ];
-  bands.forEach((band) => {
-    if (band.w < 1 || band.h < 1) return;
-    const image = ctx.getImageData(band.x, band.y, band.w, band.h);
+
+  const fadeAt = (dist) => (dist >= depth ? 1 : smoothstep((dist + 0.5) / depth));
+
+  const blendRect = (x0, y0, w, h, fadeOf) => {
+    if (w < 1 || h < 1) return;
+    const image = ctx.getImageData(x0, y0, w, h);
     const data = image.data;
-    for (let y = 0; y < band.h; y += 1) {
-      for (let x = 0; x < band.w; x += 1) {
-        let dist = y;
-        if (band.side === "bottom") dist = band.h - 1 - y;
-        else if (band.side === "left") dist = x;
-        else if (band.side === "right") dist = band.w - 1 - x;
-        const t = Math.min(1, (dist + 0.5) / depth);
-        const fade = t * t * (3 - 2 * t);
-        const index = (y * band.w + x) * 4;
-        data[index + 3] = Math.round(Math.min(data[index + 3], fade * 255));
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const fade = fadeOf(x, y);
+        if (fade >= 0.999) continue;
+        const index = (y * w + x) * 4;
+        const mix = 1 - fade;
+        data[index] = Math.round(data[index] * fade + PAGE_R * mix);
+        data[index + 1] = Math.round(data[index + 1] * fade + PAGE_G * mix);
+        data[index + 2] = Math.round(data[index + 2] * fade + PAGE_B * mix);
+        data[index + 3] = 255;
       }
     }
-    ctx.putImageData(image, band.x, band.y);
-  });
+    ctx.putImageData(image, x0, y0);
+  };
+
+  const edgeX = (x) => fadeAt(Math.min(x, width - 1 - x));
+  blendRect(0, 0, width, depth, (x, y) => fadeAt(y) * edgeX(x));
+  blendRect(0, height - depth, width, depth, (x, y) => fadeAt(depth - 1 - y) * edgeX(x));
+  const sideH = height - depth * 2;
+  blendRect(0, depth, depth, sideH, (x) => fadeAt(x));
+  blendRect(width - depth, depth, depth, sideH, (x) => fadeAt(depth - 1 - x));
 }
 
-// One flat field behind the contained frame. No corner plates and no
-// stretched edge strips, so a bright rim pixel cannot step into a box.
-function paintSmoothField(display, buffers, frameCtx, plateCtx, rect) {
+// Page color behind the contained frame. The frame's own outer band is
+// feathered into that same color, so no second rectangle is painted around it.
+function paintContainedFrame(display, buffers, plateCtx, rect) {
   const { width, height } = rect;
   const x0 = Math.round(rect.dx);
   const y0 = Math.round(rect.dy);
@@ -310,13 +241,11 @@ function paintSmoothField(display, buffers, frameCtx, plateCtx, rect) {
   const y1 = Math.round(rect.dy + rect.drawHeight);
   const drawWidth = Math.max(1, x1 - x0);
   const drawHeight = Math.max(1, y1 - y0);
-  const feather = Math.max(2, Math.min(rect.feather, Math.floor(drawWidth / 8), Math.floor(drawHeight / 8)));
-  const fill = sampleMarginColor(frameCtx);
-  const color = cssColor(fill);
+  const feather = Math.min(rect.feather, Math.floor(drawWidth / 2) - 1, Math.floor(drawHeight / 2) - 1);
 
   display.globalCompositeOperation = "source-over";
   display.globalAlpha = 1;
-  display.fillStyle = color;
+  display.fillStyle = PAGE_BACKGROUND;
   display.fillRect(0, 0, width, height);
 
   const scratch = buffers.plate;
@@ -331,12 +260,11 @@ function paintSmoothField(display, buffers, frameCtx, plateCtx, rect) {
   plateCtx.imageSmoothingQuality = "high";
   plateCtx.clearRect(0, 0, drawWidth, drawHeight);
   plateCtx.drawImage(buffers.frame, 0, 0, drawWidth, drawHeight);
-  fadeSeam(plateCtx, drawWidth, drawHeight, feather);
+  fadeFrameEdge(plateCtx, drawWidth, drawHeight, feather);
 
   display.imageSmoothingEnabled = true;
   display.imageSmoothingQuality = "high";
   display.drawImage(scratch, x0, y0);
-  return color;
 }
 
 export default function FrameSequence({ onBookDemo }) {
@@ -399,6 +327,7 @@ export default function FrameSequence({ onBookDemo }) {
       video.style.width = `${frame.drawWidth}px`;
       video.style.height = `${frame.drawHeight}px`;
 
+      section.style.backgroundColor = "";
       context.globalAlpha = 1;
       try {
         if (paintBuffers.frame.width !== video.videoWidth || paintBuffers.frame.height !== video.videoHeight) {
@@ -407,16 +336,15 @@ export default function FrameSequence({ onBookDemo }) {
         }
         frameCtx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
         inpaintSparkles(frameCtx);
-        const edgeColor = paintSmoothField(context, paintBuffers, frameCtx, plateCtx, {
+        paintContainedFrame(context, paintBuffers, plateCtx, {
           width,
           height,
           dx: frame.dx * dpr,
           dy: frame.dy * dpr,
           drawWidth: frame.drawWidth * dpr,
           drawHeight: frame.drawHeight * dpr,
-          feather: Math.max(2, Math.round(4 * dpr)),
+          feather: Math.round(FRAME_FEATHER_PX * dpr),
         });
-        section.style.backgroundColor = edgeColor;
         video.style.opacity = "0";
       } catch {
         video.style.opacity = "1";
