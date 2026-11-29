@@ -12,11 +12,14 @@ html {
   color-scheme: light;
   background: #ece9df;
   scrollbar-color: rgba(28, 36, 48, 0.45) #ece9df;
+  overflow-x: hidden;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
   background: #ece9df;
   color: #1c2430;
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -60,7 +63,7 @@ body {
   margin: 0;
   transform: translate(-50%, -50%);
   color: #fff;
-  font-weight: 700;
+  font-weight: 800;
   font-size: clamp(1.85rem, 3.2vw, 3.75rem);
   line-height: 1.02;
   letter-spacing: -0.02em;
@@ -71,9 +74,9 @@ body {
 }
 
 .story-close {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 45;
   pointer-events: none;
   opacity: 0;
 }
@@ -81,7 +84,7 @@ body {
 .story-close-line {
   position: absolute;
   margin: 0;
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   color: #1c2430;
   font-weight: 700;
   font-size: clamp(1.85rem, 3.2vw, 3.75rem);

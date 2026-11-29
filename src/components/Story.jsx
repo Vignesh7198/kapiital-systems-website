@@ -21,8 +21,8 @@ const SIDES = [
 ];
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
-// Final open laptop, measured on the end frame. The close line frames it, off the screen.
-const LAPTOP = { x: 0.456, above: 0.08, below: 0.97 };
+// Cream gutters on the chaos frame, inside the laptop bezel. Side lines stay in this band.
+const SIDE_CREAM = { left: 0.18, right: 0.81 };
 
 // Gemini sparkles in the lower right. Boxes include the glow, still on the cream field.
 const MARKS = [
@@ -264,19 +264,32 @@ export default function Story() {
       placeOnScreen(questionRef.current);
 
       const close = closeRef.current;
-      if (close && video.videoWidth) {
+      if (close) {
         const box = stage.getBoundingClientRect();
-        const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
-        const center = placed.dx + LAPTOP.x * placed.drawWidth;
-        const top = close.querySelector(".story-close-top");
-        const bottom = close.querySelector(".story-close-bottom");
-        if (top) {
-          top.style.left = `${center}px`;
-          top.style.top = `${placed.dy + LAPTOP.above * placed.drawHeight}px`;
-        }
-        if (bottom) {
-          bottom.style.left = `${center}px`;
-          bottom.style.top = `${placed.dy + LAPTOP.below * placed.drawHeight}px`;
+        const header = document.querySelector("header nav");
+        const brand = header?.querySelector("a");
+        const talk = header?.querySelector("button");
+        if (header && brand && talk) {
+          const headerBox = header.getBoundingClientRect();
+          const brandBox = brand.getBoundingClientRect();
+          const talkBox = talk.getBoundingClientRect();
+          const mid = headerBox.top + headerBox.height / 2 - box.top;
+          const gap = 28;
+          const room = Math.max(80, talkBox.left - brandBox.right - gap * 3);
+          const topLine = close.querySelector(".story-close-top");
+          const bottomLine = close.querySelector(".story-close-bottom");
+          if (topLine) {
+            topLine.style.top = `${mid}px`;
+            topLine.style.right = "auto";
+            topLine.style.left = `${Math.max(0, brandBox.right - box.left + gap)}px`;
+            topLine.style.maxWidth = `${room}px`;
+          }
+          if (bottomLine) {
+            bottomLine.style.top = `${mid}px`;
+            bottomLine.style.left = "auto";
+            bottomLine.style.right = `${Math.max(0, box.right - talkBox.left + gap)}px`;
+            bottomLine.style.maxWidth = `${room}px`;
+          }
         }
       }
 
@@ -285,16 +298,23 @@ export default function Story() {
         const box = stage.getBoundingClientRect();
         const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
         const top = placed.dy + placed.drawHeight * 0.34;
-        const width = Math.round(Math.min(placed.drawWidth * 0.2, 240));
+        const inset = 20;
+        const left = Math.max(inset, placed.dx + inset);
+        const leftLimit = placed.dx + placed.drawWidth * SIDE_CREAM.left;
+        const rightLimit = placed.dx + placed.drawWidth * SIDE_CREAM.right;
+        const leftWidth = Math.max(96, Math.floor(leftLimit - left - 10));
+        const rightEdge = Math.min(box.width - inset, placed.dx + placed.drawWidth - inset);
+        const rightWidth = Math.max(96, Math.floor(rightEdge - rightLimit - 10));
+        const rightLeft = Math.max(rightLimit + 10, rightEdge - rightWidth);
         sides.querySelectorAll(".story-side-left").forEach((node) => {
-          node.style.left = `${placed.dx + placed.drawWidth * 0.04}px`;
+          node.style.left = `${left}px`;
           node.style.top = `${top}px`;
-          node.style.width = `${width}px`;
+          node.style.width = `${leftWidth}px`;
         });
         sides.querySelectorAll(".story-side-right").forEach((node) => {
-          node.style.left = `${placed.dx + placed.drawWidth * 0.96 - width}px`;
+          node.style.left = `${Math.min(rightLeft, box.width - inset - rightWidth)}px`;
           node.style.top = `${top}px`;
-          node.style.width = `${width}px`;
+          node.style.width = `${rightWidth}px`;
         });
       }
     };
@@ -419,6 +439,12 @@ export default function Story() {
             onRefresh() {
               layoutRef.current();
             },
+            onLeave() {
+              if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
+            },
+            onLeaveBack() {
+              if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
+            },
           },
           onUpdate() {
             const progress = timeline.progress();
@@ -485,10 +511,13 @@ export default function Story() {
         <p ref={questionRef} className="story-question">
           DIFFICULT LOAN MANAGEMENT?
         </p>
-        <div ref={closeRef} className="story-close" aria-hidden="true">
-          <p className="story-close-line story-close-top">WE HAVE IT</p>
-          <p className="story-close-line story-close-bottom">COVERED</p>
-        </div>
+        {createPortal(
+          <div ref={closeRef} className="story-close" aria-hidden="true">
+            <p className="story-close-line story-close-top">WE HAVE IT</p>
+            <p className="story-close-line story-close-bottom">COVERED</p>
+          </div>,
+          document.body
+        )}
         <div ref={sidesRef} className="story-sides" aria-hidden="true">
           {SIDES.map((beat) => (
             <div key={beat.left} className="story-beat">
