@@ -9,8 +9,8 @@ export default function Logo({ compact = false }) {
         decoding="async"
         className={compact ? "h-8 w-8 object-contain" : "h-9 w-9 object-contain"}
       />
-      <span className={`font-semibold tracking-tight text-white ${compact ? "text-sm" : "text-[15px]"}`}>
-        Kapiital <span className="font-medium text-white/65">Systems</span>
+      <span className={`font-semibold tracking-tight text-ink ${compact ? "text-sm" : "text-[15px]"}`}>
+        Kapiital <span className="font-medium text-ink/55">Systems</span>
       </span>
     </span>
   );
