@@ -12,6 +12,13 @@ const STAGE = "#ECE9DF";
 const QUESTION_FADE = 0.14;
 const CLOSE_START = 0.84;
 const CLOSE_END = 0.96;
+const SIDE_FADE = 0.045;
+const SIDES = [
+  { start: 0.16, end: 0.34, left: "Paper on every desk.", right: "Five tools. One queue." },
+  { start: 0.32, end: 0.5, left: "Close the old way.", right: "Open one system." },
+  { start: 0.5, end: 0.7, left: "Origination to collections.", right: "Live on one screen." },
+  { start: 0.68, end: 0.84, left: "Gold, home, auto, micro.", right: "The branch and the field." },
+];
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
 
@@ -31,6 +38,13 @@ function closeOpacity(progress) {
   if (progress <= CLOSE_START) return 0;
   if (progress >= CLOSE_END) return 1;
   return (progress - CLOSE_START) / (CLOSE_END - CLOSE_START);
+}
+
+function sideOpacity(progress, start, end) {
+  if (progress <= start || progress >= end) return 0;
+  if (progress < start + SIDE_FADE) return (progress - start) / SIDE_FADE;
+  if (progress > end - SIDE_FADE) return (end - progress) / SIDE_FADE;
+  return 1;
 }
 
 function heroSrc() {
@@ -182,6 +196,7 @@ export default function Story() {
   const videoRef = useRef(null);
   const questionRef = useRef(null);
   const closeRef = useRef(null);
+  const sidesRef = useRef(null);
   const layoutRef = useRef(() => {});
   const seekRef = useRef(() => {});
   const seekingRef = useRef(false);
@@ -246,6 +261,24 @@ export default function Story() {
       };
       placeOnScreen(questionRef.current);
       placeOnScreen(closeRef.current);
+
+      const sides = sidesRef.current;
+      if (sides && video.videoWidth) {
+        const box = stage.getBoundingClientRect();
+        const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
+        const top = placed.dy + placed.drawHeight * 0.34;
+        const width = Math.round(Math.min(placed.drawWidth * 0.2, 240));
+        sides.querySelectorAll(".story-side-left").forEach((node) => {
+          node.style.left = `${placed.dx + placed.drawWidth * 0.04}px`;
+          node.style.top = `${top}px`;
+          node.style.width = `${width}px`;
+        });
+        sides.querySelectorAll(".story-side-right").forEach((node) => {
+          node.style.left = `${placed.dx + placed.drawWidth * 0.96 - width}px`;
+          node.style.top = `${top}px`;
+          node.style.width = `${width}px`;
+        });
+      }
     };
 
     layoutRef.current = layout;
@@ -342,6 +375,7 @@ export default function Story() {
         layoutRef.current();
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
         if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
+        if (sidesRef.current) gsap.set(sidesRef.current.children, { autoAlpha: 0 });
         const onResize = () => layoutRef.current();
         window.addEventListener("resize", onResize);
         return () => {
@@ -373,6 +407,12 @@ export default function Story() {
             seekRef.current(progress);
             if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: questionOpacity(progress) });
             if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: closeOpacity(progress) });
+            if (sidesRef.current) {
+              SIDES.forEach((beat, index) => {
+                const node = sidesRef.current.children[index];
+                if (node) gsap.set(node, { autoAlpha: sideOpacity(progress, beat.start, beat.end) });
+              });
+            }
           },
         });
 
@@ -380,6 +420,7 @@ export default function Story() {
         seekRef.current(0);
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
         if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
+        if (sidesRef.current) gsap.set(sidesRef.current.children, { autoAlpha: 0 });
         layoutRef.current();
         return () => {};
       };
@@ -431,6 +472,14 @@ export default function Story() {
           <br />
           IT COVERED
         </p>
+        <div ref={sidesRef} className="story-sides" aria-hidden="true">
+          {SIDES.map((beat) => (
+            <div key={beat.left} className="story-beat">
+              <p className="story-side story-side-left">{beat.left}</p>
+              <p className="story-side story-side-right">{beat.right}</p>
+            </div>
+          ))}
+        </div>
         <video
           key={attempt}
           ref={videoRef}
