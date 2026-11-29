@@ -159,39 +159,102 @@ function paintMarks(context, fitted, width, height) {
   });
 }
 
-function softenEdges(context, fitted, width, height) {
-  const gutterX = Math.min(fitted.dx, width - (fitted.dx + fitted.drawWidth));
-  const gutterY = Math.min(fitted.dy, height - (fitted.dy + fitted.drawHeight));
-  if (gutterX < 2 && gutterY < 2) return;
-  const band = Math.max(24, Math.round(Math.min(width, height) * 0.04));
-  context.save();
-  if (gutterY >= 2) {
-    const top = context.createLinearGradient(0, fitted.dy, 0, fitted.dy + band);
-    top.addColorStop(0, STAGE);
-    top.addColorStop(1, "rgba(236,233,223,0)");
-    context.fillStyle = top;
-    context.fillRect(0, fitted.dy, width, band);
-    const bottomEdge = fitted.dy + fitted.drawHeight;
-    const bottom = context.createLinearGradient(0, bottomEdge - band, 0, bottomEdge);
-    bottom.addColorStop(0, "rgba(236,233,223,0)");
-    bottom.addColorStop(1, STAGE);
-    context.fillStyle = bottom;
-    context.fillRect(0, bottomEdge - band, width, band + gutterY + 2);
+const PAPER_R = 0xec;
+const PAPER_G = 0xe9;
+const PAPER_B = 0xdf;
+const FIELD_STEP = 4;
+
+// The film's cream is a lighter matte than the page. Only the field that touches
+// the frame edge is recolored, so the laptop, screen, and figures stay put.
+function isPaperField(r, g, b) {
+  const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+  const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+  const chroma = max - min;
+  if (chroma > 20) return false;
+  const mean = (r + g + b) / 3;
+  if (mean < 216 || mean > 250) return false;
+  if (b > r + 2 || b > g + 6) return false;
+  if (mean > 246 && chroma < 10) return false;
+  return true;
+}
+
+function flattenPaperField(context, width, height) {
+  const image = context.getImageData(0, 0, width, height);
+  const { data } = image;
+  const mw = Math.ceil(width / FIELD_STEP);
+  const mh = Math.ceil(height / FIELD_STEP);
+  const cells = mw * mh;
+  const mask = new Uint8Array(cells);
+  for (let my = 0; my < mh; my += 1) {
+    const y = Math.min(height - 1, my * FIELD_STEP + 2);
+    const row = y * width;
+    for (let mx = 0; mx < mw; mx += 1) {
+      const x = Math.min(width - 1, mx * FIELD_STEP + 2);
+      const i = (row + x) * 4;
+      if (isPaperField(data[i], data[i + 1], data[i + 2])) mask[my * mw + mx] = 1;
+    }
   }
-  if (gutterX >= 2) {
-    const left = context.createLinearGradient(fitted.dx, 0, fitted.dx + band, 0);
-    left.addColorStop(0, STAGE);
-    left.addColorStop(1, "rgba(236,233,223,0)");
-    context.fillStyle = left;
-    context.fillRect(fitted.dx, 0, band, height);
-    const rightEdge = fitted.dx + fitted.drawWidth;
-    const right = context.createLinearGradient(rightEdge - band, 0, rightEdge, 0);
-    right.addColorStop(0, "rgba(236,233,223,0)");
-    right.addColorStop(1, STAGE);
-    context.fillStyle = right;
-    context.fillRect(rightEdge - band, 0, band + gutterX + 2, height);
+
+  const seen = new Uint8Array(cells);
+  const stack = new Int32Array(cells);
+  let top = 0;
+  const seed = (mx, my) => {
+    if (mx < 0 || my < 0 || mx >= mw || my >= mh) return;
+    const k = my * mw + mx;
+    if (!mask[k] || seen[k]) return;
+    seen[k] = 1;
+    stack[top] = k;
+    top += 1;
+  };
+  for (let mx = 0; mx < mw; mx += 1) {
+    seed(mx, 0);
+    seed(mx, mh - 1);
   }
-  context.restore();
+  for (let my = 1; my < mh - 1; my += 1) {
+    seed(0, my);
+    seed(mw - 1, my);
+  }
+  while (top > 0) {
+    top -= 1;
+    const k = stack[top];
+    const mx = k % mw;
+    const my = (k - mx) / mw;
+    seed(mx - 1, my);
+    seed(mx + 1, my);
+    seed(mx, my - 1);
+    seed(mx, my + 1);
+  }
+
+  const field = new Uint8Array(cells);
+  for (let my = 0; my < mh; my += 1) {
+    for (let mx = 0; mx < mw; mx += 1) {
+      const k = my * mw + mx;
+      if (
+        seen[k] ||
+        (mx > 0 && seen[k - 1]) ||
+        (mx + 1 < mw && seen[k + 1]) ||
+        (my > 0 && seen[k - mw]) ||
+        (my + 1 < mh && seen[k + mw])
+      ) {
+        field[k] = 1;
+      }
+    }
+  }
+
+  for (let y = 0; y < height; y += 1) {
+    const my = Math.min(mh - 1, Math.floor(y / FIELD_STEP));
+    const row = y * width;
+    const maskRow = my * mw;
+    for (let x = 0; x < width; x += 1) {
+      if (!field[maskRow + Math.min(mw - 1, Math.floor(x / FIELD_STEP))]) continue;
+      const i = (row + x) * 4;
+      if (!isPaperField(data[i], data[i + 1], data[i + 2])) continue;
+      data[i] = PAPER_R;
+      data[i + 1] = PAPER_G;
+      data[i + 2] = PAPER_B;
+    }
+  }
+  context.putImageData(image, 0, 0);
 }
 
 export default function Story() {
@@ -254,7 +317,7 @@ export default function Story() {
       const fitted = containBox(video.videoWidth, video.videoHeight, width, height);
       context.drawImage(video, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
       paintMarks(context, fitted, width, height);
-      softenEdges(context, fitted, width, height);
+      flattenPaperField(context, width, height);
 
       const placeOnScreen = (node) => {
         if (!node || !video.videoWidth) return;

@@ -102,7 +102,7 @@ export default function DemoModal({ open, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border border-ink/10 bg-[#f7f4ee] p-6 shadow-[0_24px_80px_rgba(28,36,48,0.18)] sm:p-8"
+        className="relative z-10 max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border border-ink/10 bg-paper p-6 shadow-[0_24px_80px_rgba(28,36,48,0.18)] sm:p-8"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
