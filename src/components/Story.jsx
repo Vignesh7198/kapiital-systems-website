@@ -14,7 +14,7 @@ const CLOSE_START = 0.84;
 const CLOSE_END = 0.96;
 const SIDE_FADE = 0.045;
 const SIDES = [
-  { start: 0.16, end: 0.34, left: "Paper on every desk.", right: "Five tools. One queue." },
+  { start: 0, end: QUESTION_FADE, left: "Paper on every desk.", right: "Five tools. One queue." },
   { start: 0.32, end: 0.5, left: "Close the old way.", right: "Open one system." },
   { start: 0.5, end: 0.7, left: "Origination to collections.", right: "Live on one screen." },
   { start: 0.68, end: 0.84, left: "Gold, home, auto, micro.", right: "The branch and the field." },
@@ -43,8 +43,11 @@ function closeOpacity(progress) {
 }
 
 function sideOpacity(progress, start, end) {
-  if (progress <= start || progress >= end) return 0;
-  if (progress < start + SIDE_FADE) return (progress - start) / SIDE_FADE;
+  if (progress >= end) return 0;
+  // The opening beat is already on screen at rest. Later beats still fade in.
+  if (start > 0 && progress <= start) return 0;
+  if (progress < start) return 0;
+  if (start > 0 && progress < start + SIDE_FADE) return (progress - start) / SIDE_FADE;
   if (progress > end - SIDE_FADE) return (end - progress) / SIDE_FADE;
   return 1;
 }
@@ -394,7 +397,12 @@ export default function Story() {
         layoutRef.current();
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
         if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
-        if (sidesRef.current) gsap.set(sidesRef.current.children, { autoAlpha: 0 });
+        if (sidesRef.current) {
+          SIDES.forEach((beat, index) => {
+            const node = sidesRef.current.children[index];
+            if (node) gsap.set(node, { autoAlpha: sideOpacity(0, beat.start, beat.end) });
+          });
+        }
         const onResize = () => layoutRef.current();
         window.addEventListener("resize", onResize);
         return () => {
@@ -445,7 +453,12 @@ export default function Story() {
         seekRef.current(0);
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
         if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
-        if (sidesRef.current) gsap.set(sidesRef.current.children, { autoAlpha: 0 });
+        if (sidesRef.current) {
+          SIDES.forEach((beat, index) => {
+            const node = sidesRef.current.children[index];
+            if (node) gsap.set(node, { autoAlpha: sideOpacity(0, beat.start, beat.end) });
+          });
+        }
         layoutRef.current();
         return () => {};
       };
