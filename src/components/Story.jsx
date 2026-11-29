@@ -263,59 +263,40 @@ export default function Story() {
       };
       placeOnScreen(questionRef.current);
 
-      const close = closeRef.current;
-      if (close) {
-        const box = stage.getBoundingClientRect();
-        const header = document.querySelector("header nav");
-        const brand = header?.querySelector("a");
-        const talk = header?.querySelector("button");
-        if (header && brand && talk) {
-          const headerBox = header.getBoundingClientRect();
-          const brandBox = brand.getBoundingClientRect();
-          const talkBox = talk.getBoundingClientRect();
-          const mid = headerBox.top + headerBox.height / 2 - box.top;
-          const gap = 28;
-          const room = Math.max(80, talkBox.left - brandBox.right - gap * 3);
-          const topLine = close.querySelector(".story-close-top");
-          const bottomLine = close.querySelector(".story-close-bottom");
-          if (topLine) {
-            topLine.style.top = `${mid}px`;
-            topLine.style.right = "auto";
-            topLine.style.left = `${Math.max(0, brandBox.right - box.left + gap)}px`;
-            topLine.style.maxWidth = `${room}px`;
-          }
-          if (bottomLine) {
-            bottomLine.style.top = `${mid}px`;
-            bottomLine.style.left = "auto";
-            bottomLine.style.right = `${Math.max(0, box.right - talkBox.left + gap)}px`;
-            bottomLine.style.maxWidth = `${room}px`;
-          }
-        }
-      }
-
-      const sides = sidesRef.current;
-      if (sides && video.videoWidth) {
-        const box = stage.getBoundingClientRect();
-        const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
-        const top = placed.dy + placed.drawHeight * 0.34;
-        const inset = 20;
-        const left = Math.max(inset, placed.dx + inset);
+      // Captions stay on one stage line. The film can move; this Y does not.
+      const captionY = stage.clientHeight * 0.46;
+      const inset = 20;
+      let left = inset;
+      let leftWidth = 220;
+      let rightWidth = 220;
+      let rightLeft = Math.max(inset, stage.clientWidth - inset - rightWidth);
+      if (video.videoWidth) {
+        const placed = containBox(video.videoWidth, video.videoHeight, stage.clientWidth, stage.clientHeight);
+        left = Math.max(inset, placed.dx + inset);
         const leftLimit = placed.dx + placed.drawWidth * SIDE_CREAM.left;
         const rightLimit = placed.dx + placed.drawWidth * SIDE_CREAM.right;
-        const leftWidth = Math.max(96, Math.floor(leftLimit - left - 10));
-        const rightEdge = Math.min(box.width - inset, placed.dx + placed.drawWidth - inset);
-        const rightWidth = Math.max(96, Math.floor(rightEdge - rightLimit - 10));
-        const rightLeft = Math.max(rightLimit + 10, rightEdge - rightWidth);
-        sides.querySelectorAll(".story-side-left").forEach((node) => {
-          node.style.left = `${left}px`;
-          node.style.top = `${top}px`;
-          node.style.width = `${leftWidth}px`;
-        });
-        sides.querySelectorAll(".story-side-right").forEach((node) => {
-          node.style.left = `${Math.min(rightLeft, box.width - inset - rightWidth)}px`;
-          node.style.top = `${top}px`;
-          node.style.width = `${rightWidth}px`;
-        });
+        leftWidth = Math.max(96, Math.floor(leftLimit - left - 10));
+        const rightEdge = Math.min(stage.clientWidth - inset, placed.dx + placed.drawWidth - inset);
+        rightWidth = Math.max(96, Math.floor(rightEdge - rightLimit - 10));
+        rightLeft = Math.min(Math.max(rightLimit + 10, rightEdge - rightWidth), stage.clientWidth - inset - rightWidth);
+      }
+      const placeColumn = (node, x, width) => {
+        if (!node) return;
+        node.style.top = `${captionY}px`;
+        node.style.left = `${x}px`;
+        node.style.right = "auto";
+        node.style.width = `${width}px`;
+        node.style.maxWidth = `${width}px`;
+      };
+      const sides = sidesRef.current;
+      if (sides) {
+        sides.querySelectorAll(".story-side-left").forEach((node) => placeColumn(node, left, leftWidth));
+        sides.querySelectorAll(".story-side-right").forEach((node) => placeColumn(node, rightLeft, rightWidth));
+      }
+      const close = closeRef.current;
+      if (close) {
+        placeColumn(close.querySelector(".story-close-top"), left, leftWidth);
+        placeColumn(close.querySelector(".story-close-bottom"), rightLeft, rightWidth);
       }
     };
 
@@ -511,13 +492,10 @@ export default function Story() {
         <p ref={questionRef} className="story-question">
           DIFFICULT LOAN MANAGEMENT?
         </p>
-        {createPortal(
-          <div ref={closeRef} className="story-close" aria-hidden="true">
-            <p className="story-close-line story-close-top">WE HAVE IT</p>
-            <p className="story-close-line story-close-bottom">COVERED</p>
-          </div>,
-          document.body
-        )}
+        <div ref={closeRef} className="story-close" aria-hidden="true">
+          <p className="story-close-line story-close-top">WE HAVE IT</p>
+          <p className="story-close-line story-close-bottom">COVERED</p>
+        </div>
         <div ref={sidesRef} className="story-sides" aria-hidden="true">
           {SIDES.map((beat) => (
             <div key={beat.left} className="story-beat">

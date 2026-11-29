@@ -74,9 +74,9 @@ body {
 }
 
 .story-close {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 45;
+  z-index: 20;
   pointer-events: none;
   opacity: 0;
 }
@@ -87,10 +87,13 @@ body {
   transform: translateY(-50%);
   color: #1c2430;
   font-weight: 700;
-  font-size: clamp(1.85rem, 3.2vw, 3.75rem);
-  line-height: 1;
+  font-size: clamp(1.2rem, 1.7vw, 1.7rem);
+  line-height: 1.15;
   letter-spacing: -0.03em;
-  white-space: nowrap;
+}
+
+.story-close-bottom {
+  text-align: right;
 }
 
 .story-beat {
