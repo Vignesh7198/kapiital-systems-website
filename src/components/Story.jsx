@@ -10,6 +10,8 @@ const SCRUB_SMOOTHING = 0.18;
 const MAX_CANVAS_DPR = 1.5;
 const STAGE = "#ECE9DF";
 const QUESTION_FADE = 0.14;
+const CLOSE_START = 0.84;
+const CLOSE_END = 0.96;
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
 
@@ -23,6 +25,12 @@ function questionOpacity(progress) {
   if (progress <= 0) return 1;
   if (progress >= QUESTION_FADE) return 0;
   return 1 - progress / QUESTION_FADE;
+}
+
+function closeOpacity(progress) {
+  if (progress <= CLOSE_START) return 0;
+  if (progress >= CLOSE_END) return 1;
+  return (progress - CLOSE_START) / (CLOSE_END - CLOSE_START);
 }
 
 function heroSrc() {
@@ -173,6 +181,7 @@ export default function Story() {
   const canvasRef = useRef(null);
   const videoRef = useRef(null);
   const questionRef = useRef(null);
+  const closeRef = useRef(null);
   const layoutRef = useRef(() => {});
   const seekRef = useRef(() => {});
   const seekingRef = useRef(false);
@@ -227,14 +236,16 @@ export default function Story() {
       paintMarks(context, fitted, width, height);
       softenEdges(context, fitted, width, height);
 
-      const question = questionRef.current;
-      if (question && video.videoWidth) {
+      const placeOnScreen = (node) => {
+        if (!node || !video.videoWidth) return;
         const box = stage.getBoundingClientRect();
         const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
-        question.style.left = `${placed.dx + SCREEN.x * placed.drawWidth}px`;
-        question.style.top = `${placed.dy + SCREEN.y * placed.drawHeight}px`;
-        question.style.maxWidth = `${Math.round(SCREEN.w * placed.drawWidth)}px`;
-      }
+        node.style.left = `${placed.dx + SCREEN.x * placed.drawWidth}px`;
+        node.style.top = `${placed.dy + SCREEN.y * placed.drawHeight}px`;
+        node.style.maxWidth = `${Math.round(SCREEN.w * placed.drawWidth)}px`;
+      };
+      placeOnScreen(questionRef.current);
+      placeOnScreen(closeRef.current);
     };
 
     layoutRef.current = layout;
@@ -330,6 +341,7 @@ export default function Story() {
         }
         layoutRef.current();
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
+        if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
         const onResize = () => layoutRef.current();
         window.addEventListener("resize", onResize);
         return () => {
@@ -360,12 +372,14 @@ export default function Story() {
             const progress = timeline.progress();
             seekRef.current(progress);
             if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: questionOpacity(progress) });
+            if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: closeOpacity(progress) });
           },
         });
 
         timeline.to({}, { duration: 1 }, 0);
         seekRef.current(0);
         if (questionRef.current) gsap.set(questionRef.current, { autoAlpha: 1 });
+        if (closeRef.current) gsap.set(closeRef.current, { autoAlpha: 0 });
         layoutRef.current();
         return () => {};
       };
@@ -411,6 +425,11 @@ export default function Story() {
         <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" aria-hidden="true" />
         <p ref={questionRef} className="story-question">
           DIFFICULT LOAN MANAGEMENT?
+        </p>
+        <p ref={closeRef} className="story-question story-close">
+          WE HAVE
+          <br />
+          IT COVERED
         </p>
         <video
           key={attempt}
