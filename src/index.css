@@ -71,9 +71,23 @@ body {
 }
 
 .story-close {
-  color: #1c2430;
-  text-shadow: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
   opacity: 0;
+}
+
+.story-close-line {
+  position: absolute;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #1c2430;
+  font-weight: 700;
+  font-size: clamp(1.85rem, 3.2vw, 3.75rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
 }
 
 .story-beat {

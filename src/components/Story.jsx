@@ -21,6 +21,8 @@ const SIDES = [
 ];
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
+// Final open laptop, measured on the end frame. The close line frames it, off the screen.
+const LAPTOP = { x: 0.456, above: 0.08, below: 0.97 };
 
 // Gemini sparkles in the lower right. Boxes include the glow, still on the cream field.
 const MARKS = [
@@ -260,7 +262,23 @@ export default function Story() {
         node.style.maxWidth = `${Math.round(SCREEN.w * placed.drawWidth)}px`;
       };
       placeOnScreen(questionRef.current);
-      placeOnScreen(closeRef.current);
+
+      const close = closeRef.current;
+      if (close && video.videoWidth) {
+        const box = stage.getBoundingClientRect();
+        const placed = containBox(video.videoWidth, video.videoHeight, box.width, box.height);
+        const center = placed.dx + LAPTOP.x * placed.drawWidth;
+        const top = close.querySelector(".story-close-top");
+        const bottom = close.querySelector(".story-close-bottom");
+        if (top) {
+          top.style.left = `${center}px`;
+          top.style.top = `${placed.dy + LAPTOP.above * placed.drawHeight}px`;
+        }
+        if (bottom) {
+          bottom.style.left = `${center}px`;
+          bottom.style.top = `${placed.dy + LAPTOP.below * placed.drawHeight}px`;
+        }
+      }
 
       const sides = sidesRef.current;
       if (sides && video.videoWidth) {
@@ -467,11 +485,10 @@ export default function Story() {
         <p ref={questionRef} className="story-question">
           DIFFICULT LOAN MANAGEMENT?
         </p>
-        <p ref={closeRef} className="story-question story-close">
-          WE HAVE
-          <br />
-          IT COVERED
-        </p>
+        <div ref={closeRef} className="story-close" aria-hidden="true">
+          <p className="story-close-line story-close-top">WE HAVE IT</p>
+          <p className="story-close-line story-close-bottom">COVERED</p>
+        </div>
         <div ref={sidesRef} className="story-sides" aria-hidden="true">
           {SIDES.map((beat) => (
             <div key={beat.left} className="story-beat">
