@@ -142,25 +142,8 @@ export default function LowerPage({ onRequestDemo }) {
             </div>
           </aside>
 
-          <article id="squarenow" data-chapter className="chapter chapter-square flex min-h-dvh items-center">
-            <div className="chapter-glow" aria-hidden="true" />
-            <ChapterBody className="product-split py-28">
-              <div className="min-w-0">
-                <IndexLine index="01" label="LOS + LMS" />
-                <div className="chapter-rule mt-5" />
-                <ProductName name="SquareNow" />
-                <p className="chapter-copy mt-8 max-w-md text-lg leading-relaxed" data-scrub="rise">
-                  Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.
-                </p>
-                <p className="chapter-faint mt-5 max-w-lg text-sm leading-relaxed" data-scrub="rise">
-                  Gold loan · Microfinance · NBFC · Nidhi · Auto loan · Agri finance
-                </p>
-                <div className="mt-8" data-scrub="rise">
-                  <Outbound href="https://squarenow.co.in">squarenow.co.in</Outbound>
-                </div>
-              </div>
-              <SquareNowFilm />
-            </ChapterBody>
+          <article id="squarenow" data-chapter className="chapter chapter-square chapter-square-film" aria-label="SquareNow">
+            <SquareNowFilm />
           </article>
 
           <Bridge mark="02" accent="#c47a1a" />

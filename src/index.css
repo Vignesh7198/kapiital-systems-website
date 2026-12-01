@@ -599,28 +599,37 @@ body {
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
 }
 
-.product-film {
-  position: relative;
-  max-width: min(100%, 34rem);
-  overflow: hidden;
-  border-radius: 1.35rem;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
-  background: #0a2e34;
+.chapter-square-film {
+  display: block;
+  min-height: 300vh;
+  padding: 0;
+  background: #04282e;
 }
 
-.product-film-video {
+.squarenow-stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: #04282e;
+}
+
+.squarenow-film-video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  vertical-align: top;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
 }
 
-@media (max-width: 1023px) {
-  .product-film {
-    max-width: min(100%, 28rem);
-    margin-inline: auto;
-  }
+.squarenow-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 
 .chapter-bridge {
