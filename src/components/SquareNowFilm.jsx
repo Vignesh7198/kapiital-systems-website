@@ -1,14 +1,14 @@
 import { useRef } from "react";
 import { useGSAP } from "../gsap";
 
-// Scroll seeks this paper film only while SquareNow is in view.
+// Scroll seeks this film only while SquareNow is in view.
 const FRAME_DURATION = 1 / 24;
 const STILL_PROGRESS = 0.42;
 
 function filmSrc() {
   const base = import.meta.env.BASE_URL || "/";
   const prefix = base.endsWith("/") ? base : `${base}/`;
-  return `${prefix}products/squarenow-paper.mp4`;
+  return `${prefix}products/squarenow-miniatures.mp4`;
 }
 
 function quantizeFrame(time, duration) {
@@ -135,10 +135,10 @@ export default function SquareNowFilm() {
   );
 
   return (
-    <figure ref={rootRef} className="product-film product-mark" aria-label="SquareNow loan processing on paper">
+    <div ref={rootRef} className="squarenow-stage">
       <video
         ref={videoRef}
-        className="product-film-video"
+        className="squarenow-film-video"
         src={filmSrc()}
         muted
         playsInline
@@ -148,7 +148,10 @@ export default function SquareNowFilm() {
         width={1920}
         height={1080}
         tabIndex={-1}
+        aria-hidden="true"
       />
-    </figure>
+      {/* Host for future scroll-triggered sub-cards; keep empty for now. */}
+      <div className="squarenow-overlay" data-squarenow-overlay aria-hidden="true" />
+    </div>
   );
 }
