@@ -5,20 +5,22 @@
   --color-paper: #ece9df;
   --color-ink: #1c2430;
   --color-tide: #146875;
+  --color-mist: #f4f1e8;
+  --color-foam: #8fd0d4;
 }
 
 html {
   scroll-behavior: auto;
   color-scheme: light;
   background: #ece9df;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: #ece9df;
   color: #1c2430;
   font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -44,7 +46,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #ece9df;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -236,20 +238,158 @@ body {
   }
 }
 
-.arrive-rule {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+.nav-dark {
+  color: #f4f1e8;
+  transform: translateZ(0);
+}
+
+.nav-dark .nav-wash {
+  background: #1c2430;
+}
+
+.nav-dark .nav-solid-fill {
+  background: #1c2430;
+  opacity: 1;
+  box-shadow: 0 1px 0 rgba(244, 241, 232, 0.08);
+}
+
+.nav-dark .logo-word {
+  color: #f4f1e8;
+}
+
+.nav-dark .logo-muted {
+  color: rgba(244, 241, 232, 0.55);
+}
+
+.nav-dark .nav-links a {
+  color: rgba(244, 241, 232, 0.72);
+}
+
+.nav-dark .nav-links a:hover {
+  color: #f4f1e8;
+}
+
+.nav-dark .nav-cta {
+  background: #f4f1e8;
+  color: #1c2430;
+}
+
+.nav-links a {
+  color: rgba(28, 36, 48, 0.72);
+}
+
+.nav-links a:hover {
+  color: #1c2430;
+}
+
+#close,
+#suite,
+#squarenow,
+#paisanow,
+#getitnow,
+#smile,
+#security,
+#contact {
+  scroll-margin-top: 0;
+}
+
+.poster-title,
+.poster-sentence {
+  max-width: 100%;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  line-height: 0.96;
+}
+
+.poster-title {
+  font-size: clamp(4.6rem, 10.4vw, 9.75rem);
+}
+
+.poster-sentence {
+  font-size: clamp(2.5rem, 4.8vw, 4.6rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+
+.chapter-rule,
+.who-rule {
   height: 1px;
-  background: #146875;
   transform-origin: left center;
-  transform: scaleX(0);
-  pointer-events: none;
+}
+
+.chapter-rule {
+  background: rgba(244, 241, 232, 0.28);
+}
+
+.who-rule {
+  background: rgba(28, 36, 48, 0.28);
+  transform: scaleX(0.12);
+}
+
+.who-name {
+  color: rgba(28, 36, 48, 0.38);
+}
+
+.who-name.is-on {
+  color: #1c2430;
+}
+
+.smile-step {
+  color: rgba(244, 241, 232, 0.34);
+}
+
+.smile-step.is-on {
+  color: #f4f1e8;
+}
+
+.suite-rail-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.suite-rail a {
+  color: rgba(244, 241, 232, 0.38);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.suite-rail .rail-index {
+  display: block;
+  color: rgba(143, 208, 212, 0.7);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+}
+
+.suite-rail a.is-on {
+  color: #f4f1e8;
+}
+
+.suite-rail a.is-on .rail-index {
+  color: #8fd0d4;
+}
+
+@media (min-width: 1024px) {
+  .suite-rail-inner {
+    position: sticky;
+    top: 42vh;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .suite-rail a,
+  .nav-links a,
+  .nav-cta,
+  .nav-solid-fill,
+  .who-name,
+  .smile-step {
+    transition: color 0.35s ease, background-color 0.35s ease, opacity 0.45s ease;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrive-rule {
+  .who-rule {
     transform: none;
   }
 }
