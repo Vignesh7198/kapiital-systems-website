@@ -97,7 +97,7 @@ body {
   transform: translateY(-50%);
   color: #1c2430;
   font-weight: 800;
-  font-size: clamp(1.42rem, 2vw, 2rem);
+  font-size: clamp(1.6rem, 2.25vw, 2.25rem);
   line-height: 1.15;
   letter-spacing: -0.03em;
   white-space: nowrap;

@@ -21,9 +21,10 @@ const SIDES = [
 ];
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
-// Cream beside the laptop. Left text may run up to the floating icons (~0.192).
-// Right text starts after the phone (~0.79). Lines that cannot fit are hidden.
-const SIDE_CREAM = { left: 0.205, right: 0.8 };
+// Cream beside the laptop. Side copy is nudged ~2% of the film inward
+// and may run up to the floating icons and the phone. Lines that cannot fit are hidden.
+const SIDE_CREAM = { left: 0.23, right: 0.78 };
+const SIDE_NUDGE = 0.02;
 
 // Gemini sparkles in the lower right. Boxes include the glow, still on the cream field.
 const MARKS = [
@@ -358,15 +359,17 @@ export default function Story() {
 
       // Captions stay on one stage line. The film can move; this Y does not.
       const captionY = stage.clientHeight * 0.46;
-      const inset = 20;
       const gap = 8;
+      let frameWidth = stage.clientWidth;
       let safeLeft = stage.clientWidth * SIDE_CREAM.left;
       let safeRight = stage.clientWidth * SIDE_CREAM.right;
       if (video.videoWidth) {
         const placed = containBox(video.videoWidth, video.videoHeight, stage.clientWidth, stage.clientHeight);
+        frameWidth = placed.drawWidth;
         safeLeft = placed.dx + placed.drawWidth * SIDE_CREAM.left;
         safeRight = placed.dx + placed.drawWidth * SIDE_CREAM.right;
       }
+      const inset = Math.round(20 + frameWidth * SIDE_NUDGE);
       const placeLine = (node, align) => {
         if (!node) return;
         node.style.top = `${captionY}px`;
