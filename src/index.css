@@ -292,7 +292,7 @@ body {
 #contact {
   scroll-margin-top: 0;
 }
-
+
 .edit-audience,
 .edit-section,
 .edit-footer {
@@ -314,26 +314,26 @@ body {
 
 .edit-square {
   --ground: #1c2430;
-  --ink: #ece9df;
-  --rule: #e7d3a1;
+  --ink: #ffffff;
+  --rule: #ffffff;
 }
 
 .edit-paisa {
   --ground: #e7d3a1;
-  --ink: #1c2430;
-  --rule: #1c2430;
+  --ink: #111111;
+  --rule: #111111;
 }
 
 .edit-getit {
   --ground: #1f4d3a;
-  --ink: #ece9df;
-  --rule: #e7d3a1;
+  --ink: #ffffff;
+  --rule: #ffffff;
 }
 
 .edit-smile {
   --ground: #143c44;
-  --ink: #ece9df;
-  --rule: #e7d3a1;
+  --ink: #ffffff;
+  --rule: #ffffff;
 }
 
 .edit-security {
