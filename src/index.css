@@ -100,6 +100,7 @@ body {
   font-size: clamp(1.42rem, 2vw, 2rem);
   line-height: 1.15;
   letter-spacing: -0.03em;
+  white-space: nowrap;
 }
 
 .story-close-bottom {
@@ -119,7 +120,7 @@ body {
   font-size: clamp(1rem, 1.45vw, 1.45rem);
   line-height: 1.2;
   letter-spacing: -0.02em;
-  text-wrap: balance;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -133,7 +134,8 @@ body {
 }
 
 @media (max-width: 720px) {
-  .story-sides {
+  .story-sides,
+  .story-close {
     display: none;
   }
 }

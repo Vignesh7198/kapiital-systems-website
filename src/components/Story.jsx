@@ -6,7 +6,6 @@ import { gsap, ScrollTrigger, useGSAP } from "../gsap";
 const VIDEO_FPS = 24;
 const FRAME_DURATION = 1 / VIDEO_FPS;
 const STORY_VIEWPORTS = 3;
-const SCRUB_SMOOTHING = 0.1;
 const MAX_CANVAS_DPR = 1.5;
 const LARGE_STAGE_PIXELS = 1280 * 720;
 const STAGE = "#ECE9DF";
@@ -22,8 +21,9 @@ const SIDES = [
 ];
 // Opening-frame display, measured from the bezel. Locked while the question is up.
 const SCREEN = { x: 0.498, y: 0.367, w: 0.42 };
-// Cream gutters on the chaos frame, inside the laptop bezel. Side lines stay in this band.
-const SIDE_CREAM = { left: 0.18, right: 0.81 };
+// Cream beside the laptop. Left text may run up to the floating icons (~0.192).
+// Right text starts after the phone (~0.79). Lines that cannot fit are hidden.
+const SIDE_CREAM = { left: 0.205, right: 0.8 };
 
 // Gemini sparkles in the lower right. Boxes include the glow, still on the cream field.
 const MARKS = [
@@ -359,37 +359,41 @@ export default function Story() {
       // Captions stay on one stage line. The film can move; this Y does not.
       const captionY = stage.clientHeight * 0.46;
       const inset = 20;
-      let left = inset;
-      let leftWidth = 220;
-      let rightWidth = 220;
-      let rightLeft = Math.max(inset, stage.clientWidth - inset - rightWidth);
+      const gap = 8;
+      let safeLeft = stage.clientWidth * SIDE_CREAM.left;
+      let safeRight = stage.clientWidth * SIDE_CREAM.right;
       if (video.videoWidth) {
         const placed = containBox(video.videoWidth, video.videoHeight, stage.clientWidth, stage.clientHeight);
-        left = Math.max(inset, placed.dx + inset);
-        const leftLimit = placed.dx + placed.drawWidth * SIDE_CREAM.left;
-        const rightLimit = placed.dx + placed.drawWidth * SIDE_CREAM.right;
-        leftWidth = Math.max(96, Math.floor(leftLimit - left - 10));
-        const rightEdge = Math.min(stage.clientWidth - inset, placed.dx + placed.drawWidth - inset);
-        rightWidth = Math.max(96, Math.floor(rightEdge - rightLimit - 10));
-        rightLeft = Math.min(Math.max(rightLimit + 10, rightEdge - rightWidth), stage.clientWidth - inset - rightWidth);
+        safeLeft = placed.dx + placed.drawWidth * SIDE_CREAM.left;
+        safeRight = placed.dx + placed.drawWidth * SIDE_CREAM.right;
       }
-      const placeColumn = (node, x, width) => {
+      const placeLine = (node, align) => {
         if (!node) return;
         node.style.top = `${captionY}px`;
-        node.style.left = `${x}px`;
-        node.style.right = "auto";
-        node.style.width = `${width}px`;
-        node.style.maxWidth = `${width}px`;
+        node.style.width = "max-content";
+        node.style.maxWidth = "none";
+        node.style.visibility = "visible";
+        const needed = node.scrollWidth;
+        if (align === "left") {
+          node.style.left = `${inset}px`;
+          node.style.right = "auto";
+          node.style.visibility = inset + needed <= safeLeft - gap ? "visible" : "hidden";
+          return;
+        }
+        node.style.left = "auto";
+        node.style.right = `${inset}px`;
+        const room = stage.clientWidth - inset - needed;
+        node.style.visibility = room >= safeRight + gap ? "visible" : "hidden";
       };
       const sides = sidesRef.current;
       if (sides) {
-        sides.querySelectorAll(".story-side-left").forEach((node) => placeColumn(node, left, leftWidth));
-        sides.querySelectorAll(".story-side-right").forEach((node) => placeColumn(node, rightLeft, rightWidth));
+        sides.querySelectorAll(".story-side-left").forEach((node) => placeLine(node, "left"));
+        sides.querySelectorAll(".story-side-right").forEach((node) => placeLine(node, "right"));
       }
       const close = closeRef.current;
       if (close) {
-        placeColumn(close.querySelector(".story-close-top"), left, leftWidth);
-        placeColumn(close.querySelector(".story-close-bottom"), rightLeft, rightWidth);
+        placeLine(close.querySelector(".story-close-top"), "left");
+        placeLine(close.querySelector(".story-close-bottom"), "right");
       }
     };
 
@@ -443,20 +447,40 @@ export default function Story() {
     layout();
     const observer = new ResizeObserver(() => layout());
     observer.observe(stage);
+    document.fonts?.ready?.then(() => {
+      if (cancelled) return;
+      placedKey = "";
+      placeOverlays();
+    });
 
     const frameOf = (time) => Math.round((time || 0) / FRAME_DURATION);
 
-    const pumpSeek = () => {
-      if (cancelled || seekingRef.current) return;
+    const latestFrame = () => {
       const duration = video.duration;
-      if (!Number.isFinite(duration) || duration <= 0) return;
-      const target = quantizeFrame(targetTimeRef.current, duration);
-      if (frameOf(video.currentTime) === frameOf(target)) return;
+      if (!Number.isFinite(duration) || duration <= 0) return null;
+      return frameOf(quantizeFrame(targetTimeRef.current, duration));
+    };
+
+    // Frame last handed to the video. A matching in-flight seek is left alone;
+    // a newer progress replaces it so a late seek cannot paint a frame the
+    // scrollbar has already left.
+    let requestedFrame = -1;
+    const pumpSeek = () => {
+      if (cancelled) return;
+      const wanted = latestFrame();
+      if (wanted === null) return;
+      if (frameOf(video.currentTime) === wanted) {
+        seekingRef.current = false;
+        requestedFrame = wanted;
+        return;
+      }
+      if (seekingRef.current && requestedFrame === wanted) return;
+      requestedFrame = wanted;
       paintGeneration += 1;
       window.clearTimeout(paintTimer);
       seekingRef.current = true;
       try {
-        video.currentTime = target;
+        video.currentTime = quantizeFrame(targetTimeRef.current, video.duration);
       } catch {
         seekingRef.current = false;
       }
@@ -490,35 +514,24 @@ export default function Story() {
     };
 
     const onSeeked = () => {
-      seekingRef.current = false;
       video.pause();
       reveal();
-      const duration = video.duration;
-      const frame = frameOf(video.currentTime);
-      if (Number.isFinite(duration) && duration > 0) {
-        const target = quantizeFrame(targetTimeRef.current, duration);
-        if (frame !== frameOf(target)) {
-          pumpSeek();
-          return;
-        }
+      const wanted = latestFrame();
+      if (wanted === null || frameOf(video.currentTime) !== wanted) {
+        seekingRef.current = false;
+        pumpSeek();
+        return;
       }
+      seekingRef.current = false;
       const generation = ++paintGeneration;
       const draw = () => {
         if (cancelled || generation !== paintGeneration || seekingRef.current) return;
-        if (frameOf(video.currentTime) !== frame) return;
+        if (frameOf(video.currentTime) !== latestFrame()) {
+          pumpSeek();
+          return;
+        }
         window.clearTimeout(paintTimer);
-        requestAnimationFrame(() => {
-          if (cancelled || generation !== paintGeneration || seekingRef.current) return;
-          const latest = video.duration;
-          if (Number.isFinite(latest) && latest > 0) {
-            const target = quantizeFrame(targetTimeRef.current, latest);
-            if (frameOf(video.currentTime) !== frameOf(target)) {
-              pumpSeek();
-              return;
-            }
-          }
-          layout();
-        });
+        layout();
       };
       if (typeof video.requestVideoFrameCallback === "function") {
         video.requestVideoFrameCallback(() => draw());
@@ -598,7 +611,7 @@ export default function Story() {
             pin: true,
             pinSpacing: true,
             anticipatePin: 1,
-            scrub: SCRUB_SMOOTHING,
+            scrub: true,
             invalidateOnRefresh: true,
             onRefresh() {
               layoutRef.current();
