@@ -114,62 +114,62 @@ export default function LowerPage({ onRequestDemo }) {
 
           <div className="min-w-0 px-6 sm:px-10 lg:pl-0 lg:pr-12">
             <article id="squarenow" data-chapter className="flex min-h-dvh items-center">
-              <div className="w-full py-28">
+              <div className="flex w-full flex-col py-28">
                 <IndexLine index="01" label="LOS + LMS" />
                 <div className="chapter-rule mt-5" />
-                <div data-scrub="title">
-                  <h3 className="poster-title mt-10">SquareNow</h3>
-                  <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
-                    Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.
-                  </p>
-                  <p className="mt-5 max-w-lg text-sm leading-relaxed text-mist/50">
-                    Gold loan · Microfinance · NBFC · Nidhi · Auto loan · Agri finance
-                  </p>
-                  <div className="mt-8">
-                    <Outbound href="https://squarenow.co.in">squarenow.co.in</Outbound>
-                  </div>
+                <div className="product-name-slot">
+                  <h3 className="poster-title product-name">SquareNow</h3>
+                </div>
+                <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
+                  Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.
+                </p>
+                <p className="mt-5 max-w-lg text-sm leading-relaxed text-mist/50">
+                  Gold loan · Microfinance · NBFC · Nidhi · Auto loan · Agri finance
+                </p>
+                <div className="mt-8">
+                  <Outbound href="https://squarenow.co.in">squarenow.co.in</Outbound>
                 </div>
               </div>
             </article>
 
             <article id="paisanow" data-chapter className="flex min-h-dvh items-center">
-              <div className="w-full py-28">
+              <div className="flex w-full flex-col py-28">
                 <IndexLine index="02" label="Agent-led" />
                 <div className="chapter-rule mt-5" />
-                <div data-scrub="title">
-                  <h3 className="poster-title mt-10">PaisaNow</h3>
-                  <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
-                    Agent-led digital lending for DSAs, business correspondents, and field officers.
-                  </p>
-                  <div className="mt-10 max-w-xl border-t border-mist/15">
-                    <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Agent</span>
-                      <span className="text-xl font-medium tracking-tight">One app for the agent</span>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Desk</span>
-                      <span className="text-xl font-medium tracking-tight">One dashboard for operations</span>
-                    </div>
+                <div className="product-name-slot">
+                  <h3 className="poster-title product-name">PaisaNow</h3>
+                </div>
+                <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
+                  Agent-led digital lending for DSAs, business correspondents, and field officers.
+                </p>
+                <div className="mt-10 w-full max-w-xl border-t border-mist/15">
+                  <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Agent</span>
+                    <span className="text-xl font-medium tracking-tight">One app for the agent</span>
                   </div>
-                  <div className="mt-8">
-                    <Outbound href="https://paisanow.live">paisanow.live</Outbound>
+                  <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Desk</span>
+                    <span className="text-xl font-medium tracking-tight">One dashboard for operations</span>
                   </div>
+                </div>
+                <div className="mt-8">
+                  <Outbound href="https://paisanow.live">paisanow.live</Outbound>
                 </div>
               </div>
             </article>
 
             <article id="getitnow" data-chapter className="flex min-h-dvh items-center">
-              <div className="w-full py-28">
+              <div className="flex w-full flex-col py-28">
                 <IndexLine index="03" label="B2B network" />
                 <div className="chapter-rule mt-5" />
-                <div data-scrub="title">
-                  <h3 className="poster-sentence mt-8 max-w-4xl">
-                    A B2B lender network. NBFCs and banks plug in once and source from many LSPs.
-                  </h3>
-                  <p className="mt-8 text-sm font-semibold tracking-[0.18em] text-mist/55">GETITNOW</p>
-                  <div className="mt-6">
-                    <Outbound href="https://getitnow.digital">getitnow.digital</Outbound>
-                  </div>
+                <div className="product-name-slot">
+                  <h3 className="poster-title product-name">GetItNow</h3>
+                </div>
+                <p className="mt-12 max-w-xl text-lg leading-relaxed text-mist/65">
+                  A B2B lender network. NBFCs and banks plug in once and source from many LSPs.
+                </p>
+                <div className="mt-8">
+                  <Outbound href="https://getitnow.digital">getitnow.digital</Outbound>
                 </div>
               </div>
             </article>

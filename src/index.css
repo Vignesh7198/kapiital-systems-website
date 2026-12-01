@@ -293,22 +293,27 @@ body {
   scroll-margin-top: 0;
 }
 
-.poster-title,
-.poster-sentence {
+.poster-title {
+  display: block;
+  width: 100%;
   max-width: 100%;
   font-weight: 600;
   letter-spacing: -0.06em;
   line-height: 0.96;
-}
-
-.poster-title {
   font-size: clamp(4.6rem, 10.4vw, 9.75rem);
 }
 
-.poster-sentence {
-  font-size: clamp(2.5rem, 4.8vw, 4.6rem);
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+.product-name-slot {
+  display: block;
+  width: 100%;
+  margin-top: 2.5rem;
+  padding-block: 3.25rem;
+  overflow: hidden;
+}
+
+.product-name {
+  margin: 0;
+  will-change: transform;
 }
 
 .chapter-rule,

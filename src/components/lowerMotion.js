@@ -81,6 +81,27 @@ export function bindLowerMotion(root) {
       );
     });
 
+    nodes(root, ".product-name").forEach((title) => {
+      const chapter = title.closest("[data-chapter]");
+      if (!chapter) return;
+
+      gsap.fromTo(
+        title,
+        { y: 48 },
+        {
+          y: -48,
+          ease: "none",
+          scrollTrigger: {
+            trigger: chapter,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: true,
+            ...afterHero,
+          },
+        }
+      );
+    });
+
     nodes(root, ".chapter-rule").forEach((rule) => {
       gsap.fromTo(
         rule,
