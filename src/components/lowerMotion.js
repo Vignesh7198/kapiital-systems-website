@@ -132,75 +132,19 @@ export function bindLowerMotion(root) {
       );
     });
 
-    nodes(root, "[data-scrub='rise']").forEach((block) => {
+    nodes(root, ".product-mark").forEach((mark) => {
+      const chapter = mark.closest("[data-chapter]");
+      if (!chapter) return;
       gsap.fromTo(
-        block,
-        { y: 52 },
+        mark,
+        { y: 110, scale: 0.86 },
         {
-          y: 0,
+          y: -70,
+          scale: 1,
           ease: "none",
+          transformOrigin: "center center",
           scrollTrigger: {
-            trigger: block,
-            start: "top 94%",
-            end: "top 62%",
-            scrub: true,
-            ...afterHero,
-          },
-        }
-      );
-    });
-
-    nodes(root, ".chapter-bridge").forEach((bridge) => {
-      const rule = bridge.querySelector(".chapter-bridge-rule");
-      const index = bridge.querySelector(".chapter-bridge-index");
-      if (rule) {
-        gsap.fromTo(
-          rule,
-          { scaleX: 0 },
-          {
-            scaleX: 1,
-            ease: "none",
-            transformOrigin: "left center",
-            scrollTrigger: {
-              trigger: bridge,
-              start: "top 90%",
-              end: "top 40%",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      }
-      if (index) {
-        gsap.fromTo(
-          index,
-          { yPercent: 70 },
-          {
-            yPercent: -12,
-            ease: "none",
-            scrollTrigger: {
-              trigger: bridge,
-              start: "top bottom",
-              end: "bottom top",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      }
-    });
-
-    nodes(root, ".chapter-glow, .who-glow").forEach((glow) => {
-      const trigger = glow.closest("article, section") || glow;
-      const lift = glow.classList.contains("who-glow-amber") || glow.classList.contains("footer-glow-teal");
-      gsap.fromTo(
-        glow,
-        { y: lift ? -36 : 56 },
-        {
-          y: lift ? 48 : -72,
-          ease: "none",
-          scrollTrigger: {
-            trigger,
+            trigger: chapter,
             start: "top bottom",
             end: "bottom top",
             scrub: true,
@@ -209,84 +153,6 @@ export function bindLowerMotion(root) {
         }
       );
     });
-
-    const footer = root.querySelector("#contact");
-    if (footer) {
-      const intro = footer.querySelector(".footer-intro");
-      const desks = nodes(footer, ".footer-desk");
-      const bands = nodes(footer, ".footer-spectrum span");
-      if (bands.length) {
-        gsap.fromTo(
-          bands,
-          { scaleX: 0 },
-          {
-            scaleX: 1,
-            ease: "none",
-            stagger: 0.05,
-            transformOrigin: "left center",
-            scrollTrigger: {
-              trigger: footer,
-              start: "top 94%",
-              end: "top 58%",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      }
-      if (intro) {
-        gsap.fromTo(
-          intro,
-          { y: 72 },
-          {
-            y: 0,
-            ease: "none",
-            scrollTrigger: {
-              trigger: footer,
-              start: "top bottom",
-              end: "top 46%",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      }
-      if (desks.length) {
-        gsap.fromTo(
-          desks,
-          { y: 96 },
-          {
-            y: 0,
-            ease: "none",
-            stagger: 0.07,
-            scrollTrigger: {
-              trigger: footer.querySelector(".footer-desks") || footer,
-              start: "top 92%",
-              end: "top 50%",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      }
-      nodes(footer, ".footer-glow").forEach((glow, item) => {
-        gsap.fromTo(
-          glow,
-          { y: item ? 30 : -24 },
-          {
-            y: item ? -80 : 70,
-            ease: "none",
-            scrollTrigger: {
-              trigger: footer,
-              start: "top bottom",
-              end: "bottom top",
-              scrub: true,
-              ...afterHero,
-            },
-          }
-        );
-      });
-    }
 
     const smile = root.querySelector("#smile");
     const steps = nodes(smile, ".smile-step");
