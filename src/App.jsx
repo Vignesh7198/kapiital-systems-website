@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import Navbar from "./components/Navbar";
 import Story from "./components/Story";
+import StudioBackdrop from "./components/StudioBackdrop";
 import LowerPage from "./components/LowerPage";
 import DemoModal from "./components/DemoModal";
 
@@ -20,7 +21,12 @@ export default function App() {
       <Navbar onRequestDemo={openDemo} />
       <main>
         <Story />
-        <LowerPage onRequestDemo={openDemo} />
+        <div className="studio-stage relative">
+          <StudioBackdrop />
+          <div className="relative z-[1]">
+            <LowerPage onRequestDemo={openDemo} />
+          </div>
+        </div>
       </main>
       <DemoModal open={demoOpen} onClose={closeDemo} />
     </>
