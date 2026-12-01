@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { useGSAP } from "../gsap";
 import { bindLowerMotion } from "./lowerMotion";
+import SquareNowFilm from "./SquareNowFilm";
 
 const AUDIENCE = ["NBFCs", "MFIs", "Co-operatives", "Nidhi companies", "PACS", "Fintech lenders"];
 
@@ -158,9 +159,7 @@ export default function LowerPage({ onRequestDemo }) {
                   <Outbound href="https://squarenow.co.in">squarenow.co.in</Outbound>
                 </div>
               </div>
-              <figure className="product-mark">
-                <img src="/brand/squarenow-mark.png" alt="" width={391} height={407} decoding="async" />
-              </figure>
+              <SquareNowFilm />
             </ChapterBody>
           </article>
 

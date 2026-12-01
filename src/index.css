@@ -599,6 +599,30 @@ body {
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
 }
 
+.product-film {
+  position: relative;
+  max-width: min(100%, 34rem);
+  overflow: hidden;
+  border-radius: 1.35rem;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  background: #0a2e34;
+}
+
+.product-film-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  vertical-align: top;
+  pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+  .product-film {
+    max-width: min(100%, 28rem);
+    margin-inline: auto;
+  }
+}
+
 .chapter-bridge {
   position: relative;
   display: grid;
