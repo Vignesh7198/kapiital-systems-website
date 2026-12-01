@@ -304,16 +304,49 @@ body {
 }
 
 .product-name-slot {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  margin-top: 2.5rem;
-  padding-block: 3.25rem;
+  margin-top: 0.75rem;
   overflow: hidden;
 }
 
 .product-name {
   margin: 0;
+  width: 100%;
+  line-height: 1;
+}
+
+.product-name-track {
+  display: inline-block;
+  transform-origin: left center;
+  white-space: nowrap;
   will-change: transform;
+}
+
+.product-letter-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  line-height: 0.94;
+  padding-bottom: 0.08em;
+}
+
+.product-letter {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-name-slot {
+    height: clamp(16rem, 38vh, 26rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-name-track,
+  .product-letter {
+    transform: none;
+  }
 }
 
 .chapter-rule,

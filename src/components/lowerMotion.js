@@ -83,22 +83,33 @@ export function bindLowerMotion(root) {
 
     nodes(root, ".product-name").forEach((title) => {
       const chapter = title.closest("[data-chapter]");
-      if (!chapter) return;
+      const track = title.querySelector(".product-name-track");
+      const letters = nodes(title, ".product-letter");
+      if (!chapter || !track || !letters.length) return;
 
-      gsap.fromTo(
-        title,
-        { y: 48 },
-        {
-          y: -48,
-          ease: "none",
-          scrollTrigger: {
-            trigger: chapter,
-            start: "top bottom",
-            end: "bottom top",
-            scrub: true,
-            ...afterHero,
-          },
-        }
+      const tl = gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: {
+          trigger: chapter,
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+          ...afterHero,
+        },
+      });
+
+      tl.fromTo(
+        track,
+        { y: () => window.innerHeight * 0.22, scale: 0.72 },
+        { y: () => window.innerHeight * -0.2, scale: 1, duration: 1 },
+        0
+      );
+
+      tl.fromTo(
+        letters,
+        { yPercent: 130 },
+        { yPercent: 0, duration: 0.2, stagger: 0.016 },
+        0.05
       );
     });
 

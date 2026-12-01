@@ -60,6 +60,23 @@ function IndexLine({ index, label }) {
   );
 }
 
+function ProductName({ name }) {
+  return (
+    <div className="product-name-slot">
+      <h3 className="poster-title product-name">
+        <span className="sr-only">{name}</span>
+        <span className="product-name-track" aria-hidden="true">
+          {Array.from(name).map((letter, index) => (
+            <span className="product-letter-mask" key={`${name}-${index}`}>
+              <span className="product-letter">{letter}</span>
+            </span>
+          ))}
+        </span>
+      </h3>
+    </div>
+  );
+}
+
 export default function LowerPage({ onRequestDemo }) {
   const rootRef = useRef(null);
   useGSAP(() => bindLowerMotion(rootRef.current), { scope: rootRef });
@@ -117,10 +134,8 @@ export default function LowerPage({ onRequestDemo }) {
               <div className="flex w-full flex-col py-28">
                 <IndexLine index="01" label="LOS + LMS" />
                 <div className="chapter-rule mt-5" />
-                <div className="product-name-slot">
-                  <h3 className="poster-title product-name">SquareNow</h3>
-                </div>
-                <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
+                <ProductName name="SquareNow" />
+                <p className="mt-8 max-w-md text-lg leading-relaxed text-mist/65">
                   Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.
                 </p>
                 <p className="mt-5 max-w-lg text-sm leading-relaxed text-mist/50">
@@ -136,10 +151,8 @@ export default function LowerPage({ onRequestDemo }) {
               <div className="flex w-full flex-col py-28">
                 <IndexLine index="02" label="Agent-led" />
                 <div className="chapter-rule mt-5" />
-                <div className="product-name-slot">
-                  <h3 className="poster-title product-name">PaisaNow</h3>
-                </div>
-                <p className="mt-12 max-w-md text-lg leading-relaxed text-mist/65">
+                <ProductName name="PaisaNow" />
+                <p className="mt-8 max-w-md text-lg leading-relaxed text-mist/65">
                   Agent-led digital lending for DSAs, business correspondents, and field officers.
                 </p>
                 <div className="mt-10 w-full max-w-xl border-t border-mist/15">
@@ -162,10 +175,8 @@ export default function LowerPage({ onRequestDemo }) {
               <div className="flex w-full flex-col py-28">
                 <IndexLine index="03" label="B2B network" />
                 <div className="chapter-rule mt-5" />
-                <div className="product-name-slot">
-                  <h3 className="poster-title product-name">GetItNow</h3>
-                </div>
-                <p className="mt-12 max-w-xl text-lg leading-relaxed text-mist/65">
+                <ProductName name="GetItNow" />
+                <p className="mt-8 max-w-xl text-lg leading-relaxed text-mist/65">
                   A B2B lender network. NBFCs and banks plug in once and source from many LSPs.
                 </p>
                 <div className="mt-8">
