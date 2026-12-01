@@ -392,47 +392,72 @@ body {
   .who-rule {
     transform: none;
   }
-
-  .coin {
-    transform: none;
-  }
 }
 
-.coin-field {
+.studio-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.studio-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
   overflow: hidden;
-  pointer-events: none;
+  background: #ece9df;
 }
 
-.coin {
-  position: absolute;
+.studio-video {
   display: block;
-  background: transparent;
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #ece9df;
 }
 
-.coin-a { top: 7%; left: 3%; }
-.coin-b { top: 18%; right: 12%; }
-.coin-c { top: 34%; left: 5%; }
-.coin-d { top: 51%; right: 14%; }
-.coin-e { top: 68%; left: 4%; }
-.coin-f { top: 86%; right: 10%; }
-
-@media (max-width: 720px) {
-  .coin-a { display: none; }
-  .coin-b { top: 22%; right: 4%; }
-  .coin-c { top: 40%; left: auto; right: 6%; }
-  .coin-d { right: 4%; }
-  .coin-e { top: 72%; left: auto; right: 5%; }
-  .coin-f { right: 4%; }
-}
-
-.coin-source {
+.studio-scrim {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+  inset: 0;
+  background: rgba(236, 233, 223, 0.72);
+}
+
+.studio-stage .bg-ink,
+.studio-stage .bg-paper {
+  background-color: transparent;
+}
+
+.studio-stage #suite {
+  color: #1c2430;
+}
+
+.studio-stage #suite [class*="text-mist"] {
+  color: rgba(28, 36, 48, 0.72);
+}
+
+.studio-stage .text-foam,
+.studio-stage .suite-rail .rail-index,
+.studio-stage .suite-rail a.is-on .rail-index {
+  color: #146875;
+}
+
+.studio-stage #suite [class*="border-mist"] {
+  border-color: rgba(28, 36, 48, 0.14);
+}
+
+.studio-stage .chapter-rule {
+  background: rgba(28, 36, 48, 0.22);
+}
+
+.studio-stage .suite-rail a,
+.studio-stage .smile-step {
+  color: rgba(28, 36, 48, 0.42);
+}
+
+.studio-stage .suite-rail a.is-on,
+.studio-stage .smile-step.is-on {
+  color: #1c2430;
 }
