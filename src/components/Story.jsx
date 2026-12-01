@@ -5,9 +5,10 @@ import { gsap, ScrollTrigger, useGSAP } from "../gsap";
 // 10s, 24fps, 1920×1080. Scroll seeks the film; the frame stays fully visible.
 const VIDEO_FPS = 24;
 const FRAME_DURATION = 1 / VIDEO_FPS;
-const STORY_VIEWPORTS = 4;
-const SCRUB_SMOOTHING = 0.18;
+const STORY_VIEWPORTS = 3;
+const SCRUB_SMOOTHING = 0.1;
 const MAX_CANVAS_DPR = 1.5;
+const LARGE_STAGE_PIXELS = 1280 * 720;
 const STAGE = "#ECE9DF";
 const QUESTION_FADE = 0.14;
 const CLOSE_START = 0.84;
@@ -63,6 +64,11 @@ function quantizeFrame(time, duration) {
   const clamped = Math.min(last, Math.max(0, time));
   const index = Math.round(clamped / FRAME_DURATION);
   return Math.min(last, index * FRAME_DURATION);
+}
+
+function canvasDpr(cssWidth, cssHeight) {
+  const cap = cssWidth * cssHeight >= LARGE_STAGE_PIXELS ? 1 : MAX_CANVAS_DPR;
+  return Math.min(window.devicePixelRatio || 1, cap);
 }
 
 function containBox(videoWidth, videoHeight, boxWidth, boxHeight) {
@@ -134,7 +140,8 @@ function inpaintMark(image, width, height, rect) {
   }
 }
 
-function paintMarks(context, fitted, width, height) {
+function paintMarks(image, fitted, width, height) {
+  const { data } = image;
   MARKS.forEach((mark) => {
     const rect = {
       x: fitted.dx + mark.x * fitted.drawWidth,
@@ -148,14 +155,21 @@ function paintMarks(context, fitted, width, height) {
     const w = Math.min(width - x, Math.ceil(rect.w) + pad * 2);
     const h = Math.min(height - y, Math.ceil(rect.h) + pad * 2);
     if (w < 4 || h < 4) return;
-    const image = context.getImageData(x, y, w, h);
+    const patch = { data: new Uint8ClampedArray(w * h * 4) };
+    for (let row = 0; row < h; row += 1) {
+      const from = ((y + row) * width + x) * 4;
+      patch.data.set(data.subarray(from, from + w * 4), row * w * 4);
+    }
     inpaintMark(
-      image,
+      patch,
       w,
       h,
       { x: rect.x - x, y: rect.y - y, w: rect.w, h: rect.h }
     );
-    context.putImageData(image, x, y);
+    for (let row = 0; row < h; row += 1) {
+      const to = ((y + row) * width + x) * 4;
+      data.set(patch.data.subarray(row * w * 4, (row + 1) * w * 4), to);
+    }
   });
 }
 
@@ -178,8 +192,7 @@ function isPaperField(r, g, b) {
   return true;
 }
 
-function flattenPaperField(context, width, height) {
-  const image = context.getImageData(0, 0, width, height);
+function flattenPaperField(image, width, height) {
   const { data } = image;
   const mw = Math.ceil(width / FIELD_STEP);
   const mh = Math.ceil(height / FIELD_STEP);
@@ -241,20 +254,50 @@ function flattenPaperField(context, width, height) {
     }
   }
 
-  for (let y = 0; y < height; y += 1) {
-    const my = Math.min(mh - 1, Math.floor(y / FIELD_STEP));
-    const row = y * width;
-    const maskRow = my * mw;
-    for (let x = 0; x < width; x += 1) {
-      if (!field[maskRow + Math.min(mw - 1, Math.floor(x / FIELD_STEP))]) continue;
-      const i = (row + x) * 4;
-      if (!isPaperField(data[i], data[i + 1], data[i + 2])) continue;
-      data[i] = PAPER_R;
-      data[i + 1] = PAPER_G;
-      data[i + 2] = PAPER_B;
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+  const paper = (255 << 24) | (PAPER_B << 16) | (PAPER_G << 8) | PAPER_R;
+  const runs = new Int32Array(mw * 2);
+
+  for (let my = 0; my < mh; my += 1) {
+    let count = 0;
+    let mx = 0;
+    const cellRow = my * mw;
+    while (mx < mw) {
+      while (mx < mw && !field[cellRow + mx]) mx += 1;
+      if (mx >= mw) break;
+      const x0 = mx * FIELD_STEP;
+      while (mx < mw && field[cellRow + mx]) mx += 1;
+      runs[count] = x0;
+      runs[count + 1] = Math.min(width, mx * FIELD_STEP);
+      count += 2;
+    }
+    if (!count) continue;
+    const y0 = my * FIELD_STEP;
+    const y1 = Math.min(height, y0 + FIELD_STEP);
+    for (let y = y0; y < y1; y += 1) {
+      const row = y * width;
+      for (let run = 0; run < count; run += 2) {
+        const x1 = runs[run + 1];
+        for (let x = runs[run]; x < x1; x += 1) {
+          const px = pixels[row + x];
+          const r = px & 255;
+          const g = (px >>> 8) & 255;
+          const b = (px >>> 16) & 255;
+          let max = r > g ? r : g;
+          if (b > max) max = b;
+          let min = r < g ? r : g;
+          if (b < min) min = b;
+          const chroma = max - min;
+          if (chroma > 20) continue;
+          const sum = r + g + b;
+          if (sum < 648 || sum > 750) continue;
+          if (b > r + 2 || b > g + 6) continue;
+          if (sum > 738 && chroma < 10) continue;
+          pixels[row + x] = paper;
+        }
+      }
     }
   }
-  context.putImageData(image, 0, 0);
 }
 
 export default function Story() {
@@ -281,6 +324,10 @@ export default function Story() {
 
     let cancelled = false;
     let shown = false;
+    let paintedKey = "";
+    let placedKey = "";
+    let paintGeneration = 0;
+    let paintTimer = 0;
     seekingRef.current = false;
     targetTimeRef.current = 0;
 
@@ -294,30 +341,10 @@ export default function Story() {
 
     const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
 
-    const layout = () => {
-      if (!context) return;
-      const bounds = stage.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR);
-      const width = Math.max(1, Math.round(bounds.width * dpr));
-      const height = Math.max(1, Math.round(bounds.height * dpr));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.globalAlpha = 1;
-      context.globalCompositeOperation = "source-over";
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = "high";
-      context.fillStyle = STAGE;
-      context.fillRect(0, 0, width, height);
-
-      if (!video.videoWidth || !video.videoHeight) return;
-
-      const fitted = containBox(video.videoWidth, video.videoHeight, width, height);
-      context.drawImage(video, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
-      paintMarks(context, fitted, width, height);
-      flattenPaperField(context, width, height);
+    const placeOverlays = () => {
+      const placeKey = `${stage.clientWidth}x${stage.clientHeight}@${video.videoWidth || 0}x${video.videoHeight || 0}`;
+      if (placeKey === placedKey) return;
+      placedKey = placeKey;
 
       const placeOnScreen = (node) => {
         if (!node || !video.videoWidth) return;
@@ -366,19 +393,67 @@ export default function Story() {
       }
     };
 
+    const layout = () => {
+      if (!context) return;
+      const bounds = stage.getBoundingClientRect();
+      const dpr = canvasDpr(bounds.width, bounds.height);
+      let width = Math.max(1, Math.round(bounds.width * dpr));
+      let height = Math.max(1, Math.round(bounds.height * dpr));
+      const resized = canvas.width < 2 || canvas.height < 2 || Math.abs(canvas.width - width) > 2 || Math.abs(canvas.height - height) > 2;
+      if (resized) {
+        canvas.width = width;
+        canvas.height = height;
+      } else {
+        width = canvas.width;
+        height = canvas.height;
+      }
+
+      const canDraw = Boolean(video.videoWidth && video.videoHeight);
+      const frame = Number.isFinite(video.currentTime) ? Math.round(video.currentTime / FRAME_DURATION) : -1;
+      const paintKey = canDraw ? `${width}x${height}:${frame}` : "";
+      if (!resized && paintKey && paintKey === paintedKey) {
+        placeOverlays();
+        return;
+      }
+
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.globalAlpha = 1;
+      context.globalCompositeOperation = "source-over";
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "low";
+      context.fillStyle = STAGE;
+      context.fillRect(0, 0, width, height);
+
+      if (!canDraw) {
+        placeOverlays();
+        return;
+      }
+
+      const fitted = containBox(video.videoWidth, video.videoHeight, width, height);
+      context.drawImage(video, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
+      const bitmap = context.getImageData(0, 0, width, height);
+      paintMarks(bitmap, fitted, width, height);
+      flattenPaperField(bitmap, width, height);
+      context.putImageData(bitmap, 0, 0);
+      paintedKey = paintKey;
+      placeOverlays();
+    };
+
     layoutRef.current = layout;
     layout();
     const observer = new ResizeObserver(() => layout());
     observer.observe(stage);
+
+    const frameOf = (time) => Math.round((time || 0) / FRAME_DURATION);
 
     const pumpSeek = () => {
       if (cancelled || seekingRef.current) return;
       const duration = video.duration;
       if (!Number.isFinite(duration) || duration <= 0) return;
       const target = quantizeFrame(targetTimeRef.current, duration);
-      const currentFrame = Math.round(video.currentTime / FRAME_DURATION);
-      const targetFrame = Math.round(target / FRAME_DURATION);
-      if (currentFrame === targetFrame) return;
+      if (frameOf(video.currentTime) === frameOf(target)) return;
+      paintGeneration += 1;
+      window.clearTimeout(paintTimer);
       seekingRef.current = true;
       try {
         video.currentTime = target;
@@ -401,7 +476,15 @@ export default function Story() {
       if (video.readyState < 2 || !video.videoWidth) return;
       shown = true;
       video.pause();
-      layout();
+      paintedKey = "";
+      const paintPresented = () => {
+        if (!cancelled) layout();
+      };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        video.requestVideoFrameCallback(paintPresented);
+      } else {
+        paintPresented();
+      }
       setError("");
       setReady(true);
     };
@@ -409,14 +492,41 @@ export default function Story() {
     const onSeeked = () => {
       seekingRef.current = false;
       video.pause();
-      layout();
       reveal();
-      if (typeof video.requestVideoFrameCallback === "function") {
-        video.requestVideoFrameCallback(() => {
-          if (!cancelled) layout();
-        });
+      const duration = video.duration;
+      const frame = frameOf(video.currentTime);
+      if (Number.isFinite(duration) && duration > 0) {
+        const target = quantizeFrame(targetTimeRef.current, duration);
+        if (frame !== frameOf(target)) {
+          pumpSeek();
+          return;
+        }
       }
-      pumpSeek();
+      const generation = ++paintGeneration;
+      const draw = () => {
+        if (cancelled || generation !== paintGeneration || seekingRef.current) return;
+        if (frameOf(video.currentTime) !== frame) return;
+        window.clearTimeout(paintTimer);
+        requestAnimationFrame(() => {
+          if (cancelled || generation !== paintGeneration || seekingRef.current) return;
+          const latest = video.duration;
+          if (Number.isFinite(latest) && latest > 0) {
+            const target = quantizeFrame(targetTimeRef.current, latest);
+            if (frameOf(video.currentTime) !== frameOf(target)) {
+              pumpSeek();
+              return;
+            }
+          }
+          layout();
+        });
+      };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        video.requestVideoFrameCallback(() => draw());
+        window.clearTimeout(paintTimer);
+        paintTimer = window.setTimeout(draw, 90);
+      } else {
+        draw();
+      }
     };
 
     const onError = () => {
@@ -433,6 +543,8 @@ export default function Story() {
 
     return () => {
       cancelled = true;
+      paintGeneration += 1;
+      window.clearTimeout(paintTimer);
       observer.disconnect();
       seekingRef.current = false;
       layoutRef.current = () => {};
