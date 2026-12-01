@@ -410,29 +410,172 @@ body {
   color: #8fd0d4;
 }
 
-.product-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(11rem, 32%);
-  align-items: center;
-  column-gap: clamp(1.5rem, 4vw, 4rem);
+.product-chapter {
+  background-color: var(--field);
+  color: var(--ink);
+  min-height: 100dvh;
 }
 
-.product-split .poster-title {
-  font-size: clamp(2.5rem, 6vw, 7rem);
+.product-chapter-square {
+  --field: #243038;
+  --ink: #f4f1e8;
+  --card: #ece9df;
+  --card-ink: #1c2430;
+  --muted: rgba(244, 241, 232, 0.74);
+  --link: #d7efec;
+}
+
+.product-chapter-paisa {
+  --field: #e7d7b8;
+  --ink: #1c2430;
+  --card: #1c2430;
+  --card-ink: #f4f1e8;
+  --muted: rgba(28, 36, 48, 0.72);
+  --link: #146875;
+}
+
+.product-chapter-getit {
+  --field: #1f4d3a;
+  --ink: #f4f1e8;
+  --card: #ece9df;
+  --card-ink: #1c2430;
+  --muted: rgba(244, 241, 232, 0.76);
+  --link: #d7efec;
+}
+
+.product-chapter-smile {
+  --field: #1c2430;
+  --ink: #f4f1e8;
+  --card: #ece9df;
+  --card-ink: #1c2430;
+  --muted: rgba(244, 241, 232, 0.74);
+  --link: #8fd0d4;
+}
+
+.product-pin {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100dvh;
+  width: min(72rem, 100%);
+  flex-direction: column;
+  justify-content: center;
+  margin-inline: auto;
+  padding: 6.25rem 1.5rem 2.75rem;
+}
+
+.product-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 28%);
+  align-items: center;
+  column-gap: clamp(1rem, 3vw, 2.75rem);
+  min-width: 0;
 }
 
 .product-mark {
+  position: relative;
   width: 100%;
+  min-width: 0;
   margin: 0;
   justify-self: end;
 }
 
-.product-mark img {
+.product-mark-source {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.product-mark-film {
   display: block;
   width: 100%;
+  max-width: 100%;
   height: auto;
-  border-radius: 1.25rem;
+  background: transparent;
+  pointer-events: none;
 }
+
+.product-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.product-title {
+  margin: 0.7rem 0 0;
+  font-size: clamp(2.8rem, 5vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -0.048em;
+  line-height: 0.95;
+}
+
+.product-lede {
+  max-width: 38rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.product-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+  color: var(--link);
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.product-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 1.6rem;
+}
+
+.product-cards-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.product-card {
+  margin: 0;
+  border-radius: 1.1rem;
+  background: var(--card);
+  color: var(--card-ink);
+  padding: 1.15rem 1.25rem 1.2rem;
+}
+
+.product-card h4 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.product-card p {
+  margin: 0.4rem 0 0;
+  color: color-mix(in srgb, var(--card-ink) 74%, transparent);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .product-pin {
+    padding: 5.5rem 1.15rem 2.25rem;
+  }
+
+  .product-cards,
+  .product-cards-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 @media (min-width: 1024px) {
   .suite-rail-inner {
@@ -505,8 +648,7 @@ body {
 }
 
 .studio-stage .text-foam,
-.studio-stage .suite-rail .rail-index,
-.studio-stage .suite-rail a.is-on .rail-index {
+.studio-stage .smile-step .text-foam {
   color: #146875;
 }
 
@@ -518,12 +660,15 @@ body {
   background: rgba(28, 36, 48, 0.22);
 }
 
-.studio-stage .suite-rail a,
-.studio-stage .smile-step {
+.studio-stage .suite-rail a {
   color: rgba(28, 36, 48, 0.42);
 }
 
-.studio-stage .suite-rail a.is-on,
-.studio-stage .smile-step.is-on {
+.studio-stage .suite-rail a.is-on {
   color: #1c2430;
+}
+
+.studio-stage .suite-rail .rail-index,
+.studio-stage .suite-rail a.is-on .rail-index {
+  color: #146875;
 }

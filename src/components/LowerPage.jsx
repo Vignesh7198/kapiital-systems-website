@@ -5,22 +5,101 @@ import { bindLowerMotion } from "./lowerMotion";
 
 const AUDIENCE = ["NBFCs", "MFIs", "Co-operatives", "Nidhi companies", "PACS", "Fintech lenders"];
 
-const RAIL = [
-  { id: "squarenow", n: "01", name: "SquareNow" },
-  { id: "paisanow", n: "02", name: "PaisaNow" },
-  { id: "getitnow", n: "03", name: "GetItNow" },
-  { id: "smile", n: "04", name: "SMILE" },
+const PRODUCTS = [
+  {
+    id: "squarenow",
+    field: "square",
+    kicker: "LOS + LMS",
+    name: "SquareNow",
+    lede: "Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.",
+    href: "https://squarenow.co.in",
+    link: "squarenow.co.in",
+    cards: [
+      ["One system", "Origination through collections on one system."],
+      ["Branch and field", "The branch and the field, live on one screen."],
+      ["The books", "Gold, home, auto, and micro."],
+      ["Go-live", "Live in 4–6 weeks."],
+    ],
+  },
+  {
+    id: "paisanow",
+    field: "paisa",
+    kicker: "Agent-led",
+    name: "PaisaNow",
+    lede: "Agent-led digital lending for DSAs, business correspondents, and field officers.",
+    href: "https://paisanow.live",
+    link: "paisanow.live",
+    cards: [
+      ["Field agents", "One app for the agent."],
+      ["Collections", "Collections for the field team."],
+      ["Branch queue", "One dashboard for operations."],
+    ],
+  },
+  {
+    id: "getitnow",
+    field: "getit",
+    kicker: "B2B network",
+    name: "GetItNow",
+    lede: "A B2B lender network. NBFCs and banks plug in once and source from many LSPs.",
+    href: "https://getitnow.digital",
+    link: "getitnow.digital",
+    cards: [
+      ["Lender network", "A B2B lender network."],
+      ["Plug in once", "NBFCs and banks plug in once."],
+      ["Many LSPs", "Source from many LSPs."],
+    ],
+  },
+  {
+    id: "smile",
+    field: "smile",
+    kicker: "Managed service",
+    name: "SMILE",
+    lede: "Kapiital runs the lending back office. The institution keeps the credit policy.",
+    href: "https://kapiital.com/smile-maas/",
+    link: "How SMILE works",
+    cards: [
+      ["Customer onboarding", "Lead capture, qualification, KYC, and document collection."],
+      ["Credit appraisal", "Underwriting checklist and policy match. Exceptions escalate."],
+      ["Documentation", "Sanction letter, agreement, e-sign, and e-stamp."],
+      ["Disbursement", "Payment with your bank, then reconciliation."],
+    ],
+  },
 ];
 
-const SMILE_RUNS = [
-  ["Customer onboarding", "Lead capture, qualification, KYC, and document collection."],
-  ["KYC operations", "Bureau, GST, MCA, and PAN cross-checks."],
-  ["Loan origination", "Origination on SquareNow, auditable per file."],
-  ["Credit appraisal", "Underwriting checklist and policy match. Exceptions escalate."],
-  ["Documentation", "Sanction letter, agreement, e-sign, and e-stamp."],
-  ["Disbursement", "Payment with your bank, then reconciliation."],
-  ["Customer service", "WhatsApp, voice, and email helpdesk."],
-];
+function markSrc(file) {
+  const base = import.meta.env.BASE_URL || "/";
+  const prefix = base.endsWith("/") ? base : `${base}/`;
+  return `${prefix}brand/${file}`;
+}
+
+const FILMS = {
+  SquareNow: { src: "squarenow.mp4", width: 628, height: 680 },
+  PaisaNow: { src: "paisanow.mp4", width: 582, height: 652 },
+  GetItNow: { src: "getitnow.mp4", width: 838, height: 544 },
+};
+
+function ProductFilm({ name }) {
+  const film = FILMS[name];
+  if (!film) return null;
+  return (
+    <figure className="product-mark" aria-hidden="true">
+      <video
+        data-product-video=""
+        className="product-mark-source"
+        src={markSrc(film.src)}
+        width={film.width}
+        height={film.height}
+        muted
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        disableRemotePlayback
+        tabIndex={-1}
+      />
+      <canvas className="product-mark-film" width={film.width} height={film.height} />
+    </figure>
+  );
+}
 
 const MAIL = [
   ["sales@kapiital.com", "Software, SMILE, and consulting"],
@@ -28,69 +107,6 @@ const MAIL = [
   ["press@kapiital.com", "Interviews and brand assets"],
   ["careers@kapiital.com", "Roles and internships"],
 ];
-
-const MARKS = {
-  SquareNow: { src: "/brand/squarenow-mark.png", width: 391, height: 407 },
-  PaisaNow: { src: "/brand/paisanow-mark.png", width: 334, height: 424 },
-  GetItNow: { src: "/brand/getitnow-mark.png", width: 453, height: 383 },
-};
-
-function goTo(event, id) {
-  event.preventDefault();
-  const target = document.getElementById(id);
-  if (!target) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-}
-
-function Outbound({ href, children }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1.5 text-sm font-semibold text-foam"
-    >
-      {children}
-      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-    </a>
-  );
-}
-
-function IndexLine({ index, label }) {
-  return (
-    <div className="flex items-baseline justify-between text-[11px] font-semibold uppercase tracking-[0.32em] text-foam">
-      <span>{index}</span>
-      <span>{label}</span>
-    </div>
-  );
-}
-
-function ProductName({ name }) {
-  return (
-    <div className="product-name-slot">
-      <h3 className="poster-title product-name">
-        <span className="sr-only">{name}</span>
-        <span className="product-name-track" aria-hidden="true">
-          {Array.from(name).map((letter, index) => (
-            <span className="product-letter-mask" key={`${name}-${index}`}>
-              <span className="product-letter">{letter}</span>
-            </span>
-          ))}
-        </span>
-      </h3>
-    </div>
-  );
-}
-
-function ProductMark({ name }) {
-  const mark = MARKS[name];
-  return (
-    <figure className="product-mark">
-      <img src={mark.src} alt="" width={mark.width} height={mark.height} decoding="async" />
-    </figure>
-  );
-}
 
 export default function LowerPage({ onRequestDemo }) {
   const rootRef = useRef(null);
@@ -131,123 +147,43 @@ export default function LowerPage({ onRequestDemo }) {
         </div>
       </section>
 
-      <div id="suite" className="bg-ink text-mist">
-        <div className="mx-auto grid max-w-[90rem] lg:grid-cols-[7.5rem_minmax(0,1fr)]">
-          <aside className="suite-rail hidden px-6 lg:block">
-            <div className="suite-rail-inner">
-              {RAIL.map((item) => (
-                <a key={item.id} href={`#${item.id}`} data-rail onClick={(event) => goTo(event, item.id)}>
-                  <span className="rail-index">{item.n}</span>
-                  {item.name}
-                </a>
-              ))}
+      <div id="suite">
+        {PRODUCTS.map((product) => (
+          <article
+            key={product.id}
+            id={product.id}
+            data-chapter
+            data-product
+            className={`product-chapter product-chapter-${product.field}`}
+          >
+            <div className="product-pin">
+              <div className={FILMS[product.name] ? "product-split" : undefined}>
+                <header className="product-head">
+                  <p className="product-kicker">{product.kicker}</p>
+                  <h3 className="product-title">{product.name}</h3>
+                  <p className="product-lede">{product.lede}</p>
+                  <a className="product-link" href={product.href} target="_blank" rel="noreferrer">
+                    {product.link}
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                </header>
+                <ProductFilm name={product.name} />
+              </div>
+              <div className={`product-cards${product.cards.length === 3 ? " product-cards-3" : ""}`}>
+                {product.cards.map(([title, body]) => (
+                  <article className="product-card" key={title}>
+                    <h4>{title}</h4>
+                    <p>{body}</p>
+                  </article>
+                ))}
+              </div>
             </div>
-          </aside>
+          </article>
+        ))}
 
-          <div className="min-w-0 px-6 sm:px-10 lg:pl-0 lg:pr-12">
-            <article id="squarenow" data-chapter className="flex min-h-dvh items-center">
-              <div className="product-split w-full py-28">
-                <div className="min-w-0">
-                  <IndexLine index="01" label="LOS + LMS" />
-                  <div className="chapter-rule mt-5" />
-                  <ProductName name="SquareNow" />
-                  <p className="mt-8 max-w-md text-lg leading-relaxed text-mist/65">
-                    Loan origination and loan management for NBFCs, MFIs, and co-operatives. Live in 4–6 weeks.
-                  </p>
-                  <p className="mt-5 max-w-lg text-sm leading-relaxed text-mist/50">
-                    Gold loan · Microfinance · NBFC · Nidhi · Auto loan · Agri finance
-                  </p>
-                  <div className="mt-8">
-                    <Outbound href="https://squarenow.co.in">squarenow.co.in</Outbound>
-                  </div>
-                </div>
-                <ProductMark name="SquareNow" />
-              </div>
-            </article>
-
-            <article id="paisanow" data-chapter className="flex min-h-dvh items-center">
-              <div className="product-split w-full py-28">
-                <div className="min-w-0">
-                  <IndexLine index="02" label="Agent-led" />
-                  <div className="chapter-rule mt-5" />
-                  <ProductName name="PaisaNow" />
-                  <p className="mt-8 max-w-md text-lg leading-relaxed text-mist/65">
-                    Agent-led digital lending for DSAs, business correspondents, and field officers.
-                  </p>
-                  <div className="mt-10 w-full max-w-xl border-t border-mist/15">
-                    <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Agent</span>
-                      <span className="text-xl font-medium tracking-tight">One app for the agent</span>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-6 border-b border-mist/15 py-4">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foam">Desk</span>
-                      <span className="text-xl font-medium tracking-tight">One dashboard for operations</span>
-                    </div>
-                  </div>
-                  <div className="mt-8">
-                    <Outbound href="https://paisanow.live">paisanow.live</Outbound>
-                  </div>
-                </div>
-                <ProductMark name="PaisaNow" />
-              </div>
-            </article>
-
-            <article id="getitnow" data-chapter className="flex min-h-dvh items-center">
-              <div className="product-split w-full py-28">
-                <div className="min-w-0">
-                  <IndexLine index="03" label="B2B network" />
-                  <div className="chapter-rule mt-5" />
-                  <ProductName name="GetItNow" />
-                  <p className="mt-8 max-w-xl text-lg leading-relaxed text-mist/65">
-                    A B2B lender network. NBFCs and banks plug in once and source from many LSPs.
-                  </p>
-                  <div className="mt-8">
-                    <Outbound href="https://getitnow.digital">getitnow.digital</Outbound>
-                  </div>
-                </div>
-                <ProductMark name="GetItNow" />
-              </div>
-            </article>
-
-            <article id="smile" data-chapter className="flex min-h-dvh items-center">
-              <div className="grid w-full gap-12 py-28 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
-                <div>
-                  <IndexLine index="04" label="Managed service" />
-                  <div className="chapter-rule mt-5" />
-                  <h3 className="mt-8 max-w-[10ch] text-balance text-[clamp(3.2rem,5.4vw,5.5rem)] font-semibold leading-[0.9] tracking-[-0.05em]">
-                    We run the operation.
-                  </h3>
-                  <p className="mt-6 max-w-sm text-lg leading-relaxed text-mist/65">
-                    Kapiital runs the lending back office. The institution keeps the credit policy. Every decision is logged.
-                  </p>
-                  <div className="mt-8">
-                    <Outbound href="https://kapiital.com/smile-maas/">How SMILE works</Outbound>
-                  </div>
-                </div>
-                <ol>
-                  {SMILE_RUNS.map(([title, detail], index) => (
-                    <li
-                      key={title}
-                      className={`smile-step grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4 border-b border-mist/12 py-3${index === 0 ? " is-on" : ""}`}
-                    >
-                      <span className="pt-1 text-[11px] font-semibold tracking-[0.16em] text-foam">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span>
-                        <span className="block text-xl font-medium tracking-tight">{title}</span>
-                        <span className="mt-1 block text-sm leading-relaxed text-mist/55">{detail}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <section id="security" className="flex min-h-dvh items-center px-6 sm:px-10">
+        <section id="security" className="flex min-h-dvh items-center px-6 text-ink sm:px-10">
           <div className="mx-auto w-full max-w-[90rem] py-28">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-foam">Security</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-tide">Security</p>
             <div className="chapter-rule mt-5" />
             <p
               data-scrub="title"
@@ -255,16 +191,16 @@ export default function LowerPage({ onRequestDemo }) {
             >
               India-resident data. Quarterly third-party penetration testing. SOC 2 and ISO 27001 are in process for 2026.
             </p>
-            <dl className="mt-16 grid border-t border-mist/15 sm:grid-cols-2 lg:grid-cols-4">
+            <dl className="mt-16 grid border-t border-ink/15 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ["Data", "India-resident"],
                 ["Testing", "Quarterly third-party penetration testing"],
                 ["SOC 2", "In process for 2026"],
                 ["ISO 27001", "In process for 2026"],
               ].map(([term, detail]) => (
-                <div key={term} className="border-b border-mist/15 py-6 lg:border-b-0 lg:border-r lg:px-6 lg:first:pl-0 lg:last:border-r-0">
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foam">{term}</dt>
-                  <dd className="mt-3 max-w-[16rem] text-base leading-relaxed text-mist/75">{detail}</dd>
+                <div key={term} className="border-b border-ink/15 py-6 lg:border-b-0 lg:border-r lg:px-6 lg:first:pl-0 lg:last:border-r-0">
+                  <dt className="text-[11px] font-semibold uppercase tracking-[0.2em] text-tide">{term}</dt>
+                  <dd className="mt-3 max-w-[16rem] text-base leading-relaxed text-ink/75">{detail}</dd>
                 </div>
               ))}
             </dl>
