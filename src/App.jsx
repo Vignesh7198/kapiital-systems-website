@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import Navbar from "./components/Navbar";
 import Story from "./components/Story";
+import Coins from "./components/Coins";
 import LowerPage from "./components/LowerPage";
 import DemoModal from "./components/DemoModal";
 
@@ -20,7 +21,10 @@ export default function App() {
       <Navbar onRequestDemo={openDemo} />
       <main>
         <Story />
-        <LowerPage onRequestDemo={openDemo} />
+        <div className="relative">
+          <Coins />
+          <LowerPage onRequestDemo={openDemo} />
+        </div>
       </main>
       <DemoModal open={demoOpen} onClose={closeDemo} />
     </>

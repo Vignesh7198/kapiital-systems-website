@@ -392,4 +392,47 @@ body {
   .who-rule {
     transform: none;
   }
+
+  .coin {
+    transform: none;
+  }
+}
+
+.coin-field {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.coin {
+  position: absolute;
+  display: block;
+  background: transparent;
+  pointer-events: none;
+}
+
+.coin-a { top: 7%; left: 3%; }
+.coin-b { top: 18%; right: 12%; }
+.coin-c { top: 34%; left: 5%; }
+.coin-d { top: 51%; right: 14%; }
+.coin-e { top: 68%; left: 4%; }
+.coin-f { top: 86%; right: 10%; }
+
+@media (max-width: 720px) {
+  .coin-a { display: none; }
+  .coin-b { top: 22%; right: 4%; }
+  .coin-c { top: 40%; left: auto; right: 6%; }
+  .coin-d { right: 4%; }
+  .coin-e { top: 72%; left: auto; right: 5%; }
+  .coin-f { right: 4%; }
+}
+
+.coin-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
