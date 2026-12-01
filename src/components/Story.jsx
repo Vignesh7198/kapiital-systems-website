@@ -5,6 +5,8 @@ import { gsap, ScrollTrigger, useGSAP } from "../gsap";
 // 10s, 24fps, 1920×1080. Scroll seeks the film; the frame stays fully visible.
 const VIDEO_FPS = 24;
 const FRAME_DURATION = 1 / VIDEO_FPS;
+// Exact currentTime for a step of a few frames. Longer jumps use fastSeek when it exists.
+const NEAR_SEEK_FRAMES = 8;
 const STORY_VIEWPORTS = 3;
 const MAX_CANVAS_DPR = 1.5;
 const LARGE_STAGE_PIXELS = 1280 * 720;
@@ -301,6 +303,374 @@ function flattenPaperField(image, width, height) {
   }
 }
 
+let gridScratchCells = 0;
+let gridMask = null;
+let gridSeen = null;
+let gridStack = null;
+let gridField = null;
+
+function buildGridField(data, mw, mh) {
+  const cells = mw * mh;
+  if (cells !== gridScratchCells) {
+    gridScratchCells = cells;
+    gridMask = new Uint8Array(cells);
+    gridSeen = new Uint8Array(cells);
+    gridStack = new Int32Array(cells);
+    gridField = new Uint8Array(cells);
+  } else {
+    gridMask.fill(0);
+    gridSeen.fill(0);
+    gridField.fill(0);
+  }
+  const mask = gridMask;
+  const seen = gridSeen;
+  const stack = gridStack;
+  const field = gridField;
+
+  for (let i = 0, o = 0; i < cells; i += 1, o += 4) {
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    let max = r > g ? r : g;
+    if (b > max) max = b;
+    let min = r < g ? r : g;
+    if (b < min) min = b;
+    const chroma = max - min;
+    if (chroma > 20) continue;
+    const sum = r + g + b;
+    if (sum < 648 || sum > 750) continue;
+    if (b > r + 2 || b > g + 6) continue;
+    if (sum > 738 && chroma < 10) continue;
+    mask[i] = 1;
+  }
+
+  let n = 0;
+  const push = (k) => {
+    if (seen[k] || !mask[k]) return;
+    seen[k] = 1;
+    stack[n] = k;
+    n += 1;
+  };
+  for (let mx = 0; mx < mw; mx += 1) {
+    push(mx);
+    push((mh - 1) * mw + mx);
+  }
+  for (let my = 1; my < mh - 1; my += 1) {
+    push(my * mw);
+    push(my * mw + mw - 1);
+  }
+  while (n > 0) {
+    n -= 1;
+    const k = stack[n];
+    const mx = k % mw;
+    const my = (k - mx) / mw;
+    if (mx > 0) push(k - 1);
+    if (mx + 1 < mw) push(k + 1);
+    if (my > 0) push(k - mw);
+    if (my + 1 < mh) push(k + mw);
+  }
+
+  for (let k = 0; k < cells; k += 1) {
+    const mx = k % mw;
+    if (
+      seen[k] ||
+      (mx > 0 && seen[k - 1]) ||
+      (mx + 1 < mw && seen[k + 1]) ||
+      (k >= mw && seen[k - mw]) ||
+      (k + mw < cells && seen[k + mw])
+    ) {
+      field[k] = 255;
+    }
+  }
+  return field;
+}
+
+// The cream recolor and sparkle inpaint run on the GPU. A full-frame pixel
+// readback was the scroll hitch; only a small edge mask is read back.
+function createFilmFilter() {
+  const glCanvas = document.createElement("canvas");
+  const glOptions = {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: false,
+    powerPreference: "high-performance",
+  };
+  const gl = glCanvas.getContext("webgl2", glOptions) || glCanvas.getContext("webgl", glOptions);
+  if (!gl) return null;
+  if ("drawingBufferColorSpace" in gl) gl.drawingBufferColorSpace = "srgb";
+  if ("unpackColorSpace" in gl) gl.unpackColorSpace = "srgb";
+
+  const compile = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      gl.deleteShader(shader);
+      return null;
+    }
+    return shader;
+  };
+  const link = (vsSrc, fsSrc) => {
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.bindAttribLocation(program, 0, "aPos");
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return null;
+    }
+    return program;
+  };
+
+  const vsSrc = "attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.0,1.0);}";
+  const gatherFs = `
+    precision mediump float;
+    uniform sampler2D uVideo;
+    uniform vec4 uFit;
+    uniform float uStep;
+    uniform float uRows;
+    void main() {
+      float mx = gl_FragCoord.x - 0.5;
+      float my = uRows - gl_FragCoord.y - 0.5;
+      float x = mx * uStep + 2.0;
+      float y = my * uStep + 2.0;
+      float u = (x - uFit.x) / uFit.z;
+      float v = (y - uFit.y) / uFit.w;
+      if (u < 0.0 || v < 0.0 || u > 1.0 || v > 1.0) {
+        gl_FragColor = vec4(236.0 / 255.0, 233.0 / 255.0, 223.0 / 255.0, 1.0);
+      } else {
+        gl_FragColor = texture2D(uVideo, vec2(u, 1.0 - v));
+      }
+    }
+  `;
+  const mainFs = `
+    precision mediump float;
+    uniform sampler2D uVideo;
+    uniform sampler2D uMask;
+    uniform vec4 uFit;
+    uniform vec2 uCanvas;
+    uniform vec2 uGrid;
+    uniform float uStep;
+    uniform vec4 uMark0;
+    uniform vec4 uMark1;
+    const vec3 PAPER = vec3(236.0, 233.0, 223.0) / 255.0;
+
+    bool isPaper(vec3 c) {
+      float r = c.r * 255.0;
+      float g = c.g * 255.0;
+      float b = c.b * 255.0;
+      float maxc = max(r, max(g, b));
+      float minc = min(r, min(g, b));
+      float chroma = maxc - minc;
+      if (chroma > 20.0) return false;
+      float sum = r + g + b;
+      if (sum < 648.0 || sum > 750.0) return false;
+      if (b > r + 2.0 || b > g + 6.0) return false;
+      if (sum > 738.0 && chroma < 10.0) return false;
+      return true;
+    }
+
+    vec3 sampleVideo(vec2 canvasPx) {
+      float u = (canvasPx.x - uFit.x) / uFit.z;
+      float v = (canvasPx.y - uFit.y) / uFit.w;
+      if (u < 0.0 || v < 0.0 || u > 1.0 || v > 1.0) return PAPER;
+      return texture2D(uVideo, vec2(u, 1.0 - v)).rgb;
+    }
+
+    vec3 inpaint(vec2 px, vec4 mark, vec3 original) {
+      vec2 local = px - mark.xy;
+      if (local.x < 0.0 || local.y < 0.0 || local.x >= mark.z || local.y >= mark.w) return original;
+      float u = local.x / max(mark.z - 1.0, 1.0);
+      float v = local.y / max(mark.w - 1.0, 1.0);
+      vec3 left = sampleVideo(vec2(mark.x - 3.0, px.y));
+      vec3 right = sampleVideo(vec2(mark.x + mark.z + 2.0, px.y));
+      vec3 top = sampleVideo(vec2(px.x, mark.y - 3.0));
+      vec3 bottom = sampleVideo(vec2(px.x, mark.y + mark.w + 2.0));
+      vec3 horizontal = mix(left, right, u);
+      vec3 vertical = mix(top, bottom, v);
+      float nearX = 1.0 - min(u, 1.0 - u) * 2.0;
+      float nearY = 1.0 - min(v, 1.0 - v) * 2.0;
+      float weightX = nearX + 0.2;
+      float weightY = nearY + 0.2;
+      vec3 color = mix(horizontal, vertical, weightY / (weightX + weightY));
+      float edgeX = min(local.x, mark.z - 1.0 - local.x);
+      float edgeY = min(local.y, mark.w - 1.0 - local.y);
+      float edge = min(edgeX, edgeY);
+      float cover = edge >= 4.0 ? 1.0 : clamp(edge, 0.0, 4.0) / 4.0;
+      return mix(original, color, cover);
+    }
+
+    void main() {
+      vec2 px = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
+      vec3 color = sampleVideo(px);
+      color = inpaint(px, uMark0, color);
+      color = inpaint(px, uMark1, color);
+      float mx = floor(px.x / uStep);
+      float my = floor(px.y / uStep);
+      vec2 maskUv = vec2((mx + 0.5) / uGrid.x, 1.0 - (my + 0.5) / uGrid.y);
+      if (texture2D(uMask, maskUv).r > 0.5 && isPaper(color)) color = PAPER;
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `;
+
+  const gatherProg = link(vsSrc, gatherFs);
+  const mainProg = link(vsSrc, mainFs);
+  if (!gatherProg || !mainProg) return null;
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+
+  const videoTex = gl.createTexture();
+  const maskTex = gl.createTexture();
+  const gridTex = gl.createTexture();
+  const gridFbo = gl.createFramebuffer();
+  const bindLinear = (tex) => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  };
+  bindLinear(videoTex);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  bindLinear(gridTex);
+
+  const loc = (program, name) => gl.getUniformLocation(program, name);
+  const gatherVideo = loc(gatherProg, "uVideo");
+  const gatherFit = loc(gatherProg, "uFit");
+  const gatherStep = loc(gatherProg, "uStep");
+  const gatherRows = loc(gatherProg, "uRows");
+  const mainVideo = loc(mainProg, "uVideo");
+  const mainMask = loc(mainProg, "uMask");
+  const mainFit = loc(mainProg, "uFit");
+  const mainCanvas = loc(mainProg, "uCanvas");
+  const mainGrid = loc(mainProg, "uGrid");
+  const mainStep = loc(mainProg, "uStep");
+  const mainMark0 = loc(mainProg, "uMark0");
+  const mainMark1 = loc(mainProg, "uMark1");
+
+  let gridW = 0;
+  let gridH = 0;
+  let gridPixels = null;
+  let upright = null;
+  let field = null;
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+
+  const fieldFromPixels = (mw, mh) => {
+    const rowBytes = mw * 4;
+    if (!upright || upright.length !== mw * mh * 4) upright = new Uint8ClampedArray(mw * mh * 4);
+    for (let my = 0; my < mh; my += 1) {
+      const src = (mh - 1 - my) * rowBytes;
+      upright.set(gridPixels.subarray(src, src + rowBytes), my * rowBytes);
+    }
+    field = buildGridField(upright, mw, mh);
+  };
+
+  const drawMain = (width, height, fitted) => {
+    const mw = Math.ceil(width / FIELD_STEP);
+    const mh = Math.ceil(height / FIELD_STEP);
+    const markRect = (mark) => [
+      fitted.dx + mark.x * fitted.drawWidth,
+      fitted.dy + mark.y * fitted.drawHeight,
+      mark.w * fitted.drawWidth,
+      mark.h * fitted.drawHeight,
+    ];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(mainProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, videoTex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, mw, mh, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, field);
+    gl.uniform1i(mainVideo, 0);
+    gl.uniform1i(mainMask, 1);
+    gl.uniform4f(mainFit, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
+    gl.uniform2f(mainCanvas, width, height);
+    gl.uniform2f(mainGrid, mw, mh);
+    gl.uniform1f(mainStep, FIELD_STEP);
+    const m0 = markRect(MARKS[0]);
+    const m1 = markRect(MARKS[1]);
+    gl.uniform4f(mainMark0, m0[0], m0[1], m0[2], m0[3]);
+    drawQuad(mainProg);
+  };
+
+  const drawQuad = (program) => {
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  const present = (video, view, width, height, fitted) => {
+    if (gl.isContextLost()) return false;
+    gl.getError();
+    if (glCanvas.width !== width || glCanvas.height !== height) {
+      glCanvas.width = width;
+      glCanvas.height = height;
+    }
+    const mw = Math.ceil(width / FIELD_STEP);
+    const mh = Math.ceil(height / FIELD_STEP);
+    if (mw !== gridW || mh !== gridH) {
+      gridW = mw;
+      gridH = mh;
+      gridPixels = new Uint8Array(mw * mh * 4);
+      gl.bindTexture(gl.TEXTURE_2D, gridTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mw, mh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gridFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gridTex, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return false;
+      }
+    }
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, videoTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gridFbo);
+    gl.viewport(0, 0, mw, mh);
+    gl.useProgram(gatherProg);
+    gl.uniform1i(gatherVideo, 0);
+    gl.uniform4f(gatherFit, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
+    gl.uniform1f(gatherStep, FIELD_STEP);
+    gl.uniform1f(gatherRows, mh);
+    drawQuad(gatherProg);
+    gl.readPixels(0, 0, mw, mh, gl.RGBA, gl.UNSIGNED_BYTE, gridPixels);
+    fieldFromPixels(mw, mh);
+    drawMain(width, height, fitted);
+    view.drawImage(glCanvas, 0, 0, width, height);
+    return gl.getError() === gl.NO_ERROR;
+  };
+
+  return {
+    present,
+    dispose() {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+  };
+}
+
 export default function Story() {
   const sectionRef = useRef(null);
   const stageRef = useRef(null);
@@ -325,10 +695,14 @@ export default function Story() {
 
     let cancelled = false;
     let shown = false;
-    let paintedKey = "";
+    let preparedKey = "";
     let placedKey = "";
-    let paintGeneration = 0;
-    let paintTimer = 0;
+    let raf = 0;
+    let seeking = false;
+    let requestedFrame = -1;
+    let attemptFrame = -1;
+    let attempts = 0;
+    let depth = 0;
     seekingRef.current = false;
     targetTimeRef.current = 0;
 
@@ -340,7 +714,8 @@ export default function Story() {
     video.controls = false;
     video.pause();
 
-    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    const context = canvas.getContext("2d", { alpha: false });
+    const film = createFilmFilter();
 
     const placeOverlays = () => {
       const placeKey = `${stage.clientWidth}x${stage.clientHeight}@${video.videoWidth || 0}x${video.videoHeight || 0}`;
@@ -400,50 +775,156 @@ export default function Story() {
       }
     };
 
-    const layout = () => {
-      if (!context) return;
+    const frameOf = (time) => Math.round((time || 0) / FRAME_DURATION);
+
+    const latestFrame = () => {
+      const duration = video.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return null;
+      return frameOf(quantizeFrame(targetTimeRef.current, duration));
+    };
+
+    const setSeeking = (value) => {
+      seeking = value;
+      seekingRef.current = value;
+    };
+
+    const ensureCanvasSize = () => {
       const bounds = stage.getBoundingClientRect();
       const dpr = canvasDpr(bounds.width, bounds.height);
-      let width = Math.max(1, Math.round(bounds.width * dpr));
-      let height = Math.max(1, Math.round(bounds.height * dpr));
-      const resized = canvas.width < 2 || canvas.height < 2 || Math.abs(canvas.width - width) > 2 || Math.abs(canvas.height - height) > 2;
+      const nextWidth = Math.max(1, Math.round(bounds.width * dpr));
+      const nextHeight = Math.max(1, Math.round(bounds.height * dpr));
+      const resized =
+        canvas.width < 2 ||
+        canvas.height < 2 ||
+        Math.abs(canvas.width - nextWidth) > 2 ||
+        Math.abs(canvas.height - nextHeight) > 2;
       if (resized) {
-        canvas.width = width;
-        canvas.height = height;
-      } else {
-        width = canvas.width;
-        height = canvas.height;
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+        preparedKey = "";
       }
+      return { width: canvas.width, height: canvas.height };
+    };
 
-      const canDraw = Boolean(video.videoWidth && video.videoHeight);
-      const frame = Number.isFinite(video.currentTime) ? Math.round(video.currentTime / FRAME_DURATION) : -1;
-      const paintKey = canDraw ? `${width}x${height}:${frame}` : "";
-      if (!resized && paintKey && paintKey === paintedKey) {
-        placeOverlays();
-        return;
-      }
-
+    // Filters run only when the displayed frame index changes. Repeating the
+    // frame that is already on the canvas does not touch the pixels again.
+    const paintSettledFrame = () => {
+      if (!context || cancelled) return;
+      const { width, height } = ensureCanvasSize();
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.globalAlpha = 1;
       context.globalCompositeOperation = "source-over";
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "low";
-      context.fillStyle = STAGE;
-      context.fillRect(0, 0, width, height);
 
+      const canDraw = Boolean(video.videoWidth && video.videoHeight);
       if (!canDraw) {
+        context.fillStyle = STAGE;
+        context.fillRect(0, 0, width, height);
         placeOverlays();
         return;
       }
 
+      const frame = frameOf(video.currentTime);
+      const key = `${width}x${height}:${frame}`;
+      if (key === preparedKey) {
+        placeOverlays();
+        return;
+      }
+
+      context.fillStyle = STAGE;
+      context.fillRect(0, 0, width, height);
       const fitted = containBox(video.videoWidth, video.videoHeight, width, height);
-      context.drawImage(video, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
-      const bitmap = context.getImageData(0, 0, width, height);
-      paintMarks(bitmap, fitted, width, height);
-      flattenPaperField(bitmap, width, height);
-      context.putImageData(bitmap, 0, 0);
-      paintedKey = paintKey;
+      let gpu = false;
+      try {
+        gpu = Boolean(film?.present(video, context, width, height, fitted));
+      } catch {
+        gpu = false;
+      }
+      if (!gpu) {
+        context.drawImage(video, fitted.dx, fitted.dy, fitted.drawWidth, fitted.drawHeight);
+        const bitmap = context.getImageData(0, 0, width, height);
+        paintMarks(bitmap, fitted, width, height);
+        flattenPaperField(bitmap, width, height);
+        context.putImageData(bitmap, 0, 0);
+      }
+      preparedKey = key;
       placeOverlays();
+    };
+
+    function schedule() {
+      if (raf || cancelled) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!cancelled) catchUp();
+      });
+    }
+
+    // One seek at a time, and only when the 24fps index actually changes.
+    // A burst of scroll events becomes a single paint of the latest target.
+    function beginSeek(wanted) {
+      const presented = frameOf(video.currentTime);
+      if (presented === wanted) return;
+      if (attemptFrame !== wanted) {
+        attemptFrame = wanted;
+        attempts = 0;
+      }
+      if (attempts >= 2) return;
+
+      const duration = video.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      attempts += 1;
+      const time = quantizeFrame(wanted * FRAME_DURATION, duration);
+      const distance = Math.abs(wanted - presented);
+      const useFast = distance > NEAR_SEEK_FRAMES && attempts === 1 && typeof video.fastSeek === "function";
+      requestedFrame = wanted;
+      setSeeking(true);
+      if (!video.paused) video.pause();
+      try {
+        if (useFast) video.fastSeek(time);
+        else video.currentTime = time;
+      } catch {
+        setSeeking(false);
+        return;
+      }
+      // A synchronous seeked handler already continued the loop.
+      if (!seeking) return;
+      if (!video.seeking) {
+        setSeeking(false);
+        if (frameOf(video.currentTime) === latestFrame()) schedule();
+      }
+    }
+
+    function catchUp() {
+      if (cancelled || seeking || video.seeking) return;
+      const wanted = latestFrame();
+      if (wanted === null) return;
+      if (frameOf(video.currentTime) === wanted) {
+        paintSettledFrame();
+        if (!cancelled && latestFrame() !== wanted && depth < 6) {
+          depth += 1;
+          catchUp();
+          depth -= 1;
+        }
+        return;
+      }
+      beginSeek(wanted);
+    }
+
+    const layout = () => {
+      ensureCanvasSize();
+      if (seeking || video.seeking) {
+        placeOverlays();
+        return;
+      }
+      const wanted = latestFrame();
+      const presented = frameOf(video.currentTime);
+      if (wanted !== null && presented !== wanted) {
+        placeOverlays();
+        schedule();
+        return;
+      }
+      paintSettledFrame();
     };
 
     layoutRef.current = layout;
@@ -456,93 +937,61 @@ export default function Story() {
       placeOverlays();
     });
 
-    const frameOf = (time) => Math.round((time || 0) / FRAME_DURATION);
-
-    const latestFrame = () => {
-      const duration = video.duration;
-      if (!Number.isFinite(duration) || duration <= 0) return null;
-      return frameOf(quantizeFrame(targetTimeRef.current, duration));
-    };
-
-    // Frame last handed to the video. A matching in-flight seek is left alone;
-    // a newer progress replaces it so a late seek cannot paint a frame the
-    // scrollbar has already left.
-    let requestedFrame = -1;
-    const pumpSeek = () => {
-      if (cancelled) return;
-      const wanted = latestFrame();
-      if (wanted === null) return;
-      if (frameOf(video.currentTime) === wanted) {
-        seekingRef.current = false;
-        requestedFrame = wanted;
-        return;
-      }
-      if (seekingRef.current && requestedFrame === wanted) return;
-      requestedFrame = wanted;
-      paintGeneration += 1;
-      window.clearTimeout(paintTimer);
-      seekingRef.current = true;
-      try {
-        video.currentTime = quantizeFrame(targetTimeRef.current, video.duration);
-      } catch {
-        seekingRef.current = false;
-      }
-    };
-
     seekRef.current = (progress) => {
       const duration = video.duration;
       if (!Number.isFinite(duration) || duration <= 0) return;
       const clamped = Math.min(1, Math.max(0, progress));
       const lastFrame = Math.max(0, duration - FRAME_DURATION);
-      targetTimeRef.current = clamped * lastFrame;
-      pumpSeek();
+      const nextTime = clamped * lastFrame;
+      const previous = frameOf(quantizeFrame(targetTimeRef.current, duration));
+      targetTimeRef.current = nextTime;
+      if (frameOf(nextTime) !== previous) schedule();
     };
 
     const reveal = () => {
       if (cancelled || shown) return;
       if (video.readyState < 2 || !video.videoWidth) return;
       shown = true;
-      video.pause();
-      paintedKey = "";
-      const paintPresented = () => {
-        if (!cancelled) layout();
-      };
-      if (typeof video.requestVideoFrameCallback === "function") {
-        video.requestVideoFrameCallback(paintPresented);
-      } else {
-        paintPresented();
-      }
+      if (!video.paused) video.pause();
+      const wanted = latestFrame();
+      const presented = frameOf(video.currentTime);
+      if (wanted === null || presented === wanted) paintSettledFrame();
       setError("");
       setReady(true);
     };
 
     const onSeeked = () => {
-      video.pause();
+      if (!video.paused) video.pause();
+      const wasOurs = seeking;
+      setSeeking(false);
       reveal();
       const wanted = latestFrame();
-      if (wanted === null || frameOf(video.currentTime) !== wanted) {
-        seekingRef.current = false;
-        pumpSeek();
-        return;
-      }
-      seekingRef.current = false;
-      const generation = ++paintGeneration;
-      const draw = () => {
-        if (cancelled || generation !== paintGeneration || seekingRef.current) return;
-        if (frameOf(video.currentTime) !== latestFrame()) {
-          pumpSeek();
+      const presented = frameOf(video.currentTime);
+      // A completion that is not the seek we asked for is stale. Do not draw it.
+      if (!wasOurs || presented !== requestedFrame) {
+        if (depth > 6) {
+          schedule();
           return;
         }
-        window.clearTimeout(paintTimer);
-        layout();
-      };
-      if (typeof video.requestVideoFrameCallback === "function") {
-        video.requestVideoFrameCallback(() => draw());
-        window.clearTimeout(paintTimer);
-        paintTimer = window.setTimeout(draw, 90);
-      } else {
-        draw();
+        depth += 1;
+        catchUp();
+        depth -= 1;
+        return;
       }
+      attempts = 0;
+      attemptFrame = -1;
+      depth = 0;
+      // Show this frame, then aim the next seek at wherever the scrollbar is now.
+      paintSettledFrame();
+      if (!cancelled && latestFrame() !== presented && depth < 6) {
+        depth += 1;
+        catchUp();
+        depth -= 1;
+      }
+    };
+
+    const keepPaused = () => {
+      if (!video.paused) video.pause();
     };
 
     const onError = () => {
@@ -553,14 +1002,15 @@ export default function Story() {
     video.addEventListener("loadeddata", reveal);
     video.addEventListener("canplay", reveal);
     video.addEventListener("seeked", onSeeked);
+    video.addEventListener("play", keepPaused);
     video.addEventListener("error", onError);
 
     if (video.readyState >= 2) reveal();
 
     return () => {
       cancelled = true;
-      paintGeneration += 1;
-      window.clearTimeout(paintTimer);
+      if (raf) cancelAnimationFrame(raf);
+      film?.dispose();
       observer.disconnect();
       seekingRef.current = false;
       layoutRef.current = () => {};
@@ -568,6 +1018,7 @@ export default function Story() {
       video.removeEventListener("loadeddata", reveal);
       video.removeEventListener("canplay", reveal);
       video.removeEventListener("seeked", onSeeked);
+      video.removeEventListener("play", keepPaused);
       video.removeEventListener("error", onError);
     };
   }, [attempt]);
